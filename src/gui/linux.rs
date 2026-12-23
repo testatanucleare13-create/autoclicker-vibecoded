@@ -131,10 +131,16 @@ struct AppState {
     status: *mut GtkWidget,
     state_badge: *mut GtkWidget,
     last_engine_state: Mutex<Option<EngineState>>,
+    error_box: *mut GtkWidget,
+    error_label: *mut GtkWidget,
+    settings_error_box: *mut GtkWidget,
+    settings_error_label: *mut GtkWidget,
     stats_label: *mut GtkWidget,
     start: *mut GtkWidget,
     running: Arc<RunControl>,
     message: Arc<Mutex<String>>,
+    last_error: Arc<Mutex<Option<String>>>,
+    settings_error: Arc<Mutex<Option<String>>>,
     stats: Arc<RuntimeStats>,
     profile_path: *mut GtkWidget,
     status_timer: u32,
@@ -147,8 +153,8 @@ struct AppState {
     hotkey_worker: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
-const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } .state-badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; } .state-idle { background: #e8ecf4; color: #475467; } .state-starting { background: #fef0c7; color: #b54708; } .state-running { background: #d1fadf; color: #027a48; } .state-stopping { background: #ffead5; color: #c4320a; } .state-error { background: #fee4e2; color: #b42318; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
-const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } .state-badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; } .state-idle { background: #2a3140; color: #c1cad8; } .state-starting { background: #4a3514; color: #fec84b; } .state-running { background: #123b2a; color: #6ce9a6; } .state-stopping { background: #4a2315; color: #feb273; } .state-error { background: #4a1a1a; color: #fda29b; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
+const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } .state-badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; } .state-idle { background: #e8ecf4; color: #475467; } .state-starting { background: #fef0c7; color: #b54708; } .state-running { background: #d1fadf; color: #027a48; } .state-stopping { background: #ffead5; color: #c4320a; } .state-error { background: #fee4e2; color: #b42318; } .error-banner { background: #fef3f2; color: #b42318; border: 1px solid #fecdca; border-radius: 10px; padding: 8px 12px; font-size: 13px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
+const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } .state-badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; } .state-idle { background: #2a3140; color: #c1cad8; } .state-starting { background: #4a3514; color: #fec84b; } .state-running { background: #123b2a; color: #6ce9a6; } .state-stopping { background: #4a2315; color: #feb273; } .state-error { background: #4a1a1a; color: #fda29b; } .error-banner { background: #3a1919; color: #fda29b; border: 1px solid #7a271a; border-radius: 10px; padding: 8px 12px; font-size: 13px; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
 
 fn c(s: &str) -> CString {
     CString::new(crate::i18n::t(s)).unwrap()
@@ -222,6 +228,16 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_widget_set_hexpand(status, 1);
     gtk_box_append(status_row, status);
     gtk_box_append(page, status_row);
+    let error_box = gtk_box_new(0, 8);
+    gtk_widget_add_css_class(error_box, c("error-banner").as_ptr());
+    let error_label = label("", "subtitle");
+    gtk_label_set_wrap(error_label, 1);
+    gtk_widget_set_hexpand(error_label, 1);
+    let dismiss_error = gtk_button_new_with_label(c("✕").as_ptr());
+    gtk_box_append(error_box, error_label);
+    gtk_box_append(error_box, dismiss_error);
+    gtk_widget_set_visible(error_box, 0);
+    gtk_box_append(page, error_box);
     let stats_label = label(
         "Click: 0  ·  Tempo: 00:00  ·  Media: 0,0/s  ·  Backend: —",
         "subtitle",
@@ -365,6 +381,16 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     let history = gtk_button_new_with_label(c("Cronologia sessioni").as_ptr());
     gtk_box_append(card, history);
     gtk_box_append(settings_page, card);
+    let settings_error_box = gtk_box_new(0, 8);
+    gtk_widget_add_css_class(settings_error_box, c("error-banner").as_ptr());
+    let settings_error_label = label("", "subtitle");
+    gtk_label_set_wrap(settings_error_label, 1);
+    gtk_widget_set_hexpand(settings_error_label, 1);
+    let dismiss_settings = gtk_button_new_with_label(c("✕").as_ptr());
+    gtk_box_append(settings_error_box, settings_error_label);
+    gtk_box_append(settings_error_box, dismiss_settings);
+    gtk_widget_set_visible(settings_error_box, 0);
+    gtk_box_append(settings_page, settings_error_box);
 
     gtk_widget_set_margin_top(page, 8);
     gtk_widget_set_margin_bottom(page, 8);
@@ -412,10 +438,16 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         status,
         state_badge,
         last_engine_state: Mutex::new(None),
+        error_box,
+        error_label,
+        settings_error_box,
+        settings_error_label,
         stats_label,
         start,
         running: Arc::new(RunControl::new()),
         message: Arc::new(Mutex::new("Pronto".into())),
+        last_error: Arc::new(Mutex::new(None)),
+        settings_error: Arc::new(Mutex::new(None)),
         stats: Arc::new(RuntimeStats::default()),
         profile_path,
         status_timer: 0,
@@ -462,6 +494,13 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         remove_macro_step,
         "clicked",
         remove_macro_step_clicked,
+        state.cast(),
+    );
+    connect(dismiss_error, "clicked", dismiss_main_error, state.cast());
+    connect(
+        dismiss_settings,
+        "clicked",
+        dismiss_settings_error,
         state.cast(),
     );
     (*state).status_timer = g_timeout_add(200, Some(update_status), state.cast());
@@ -571,14 +610,17 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
     let interval = gtk_spin_button_get_value_as_int(state.interval);
     let interval_max = gtk_spin_button_get_value_as_int(state.interval_max);
     if interval < 1 || interval_max < interval {
-        *state.message.lock().unwrap() = crate::i18n::t(
+        let err = crate::i18n::t(
             "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
         );
+        *state.message.lock().unwrap() = err.clone();
+        *state.last_error.lock().unwrap() = Some(err);
         return;
     }
     if !state.running.start() {
         return;
     }
+    *state.last_error.lock().unwrap() = None;
     if let Some(worker) = state.worker.lock().unwrap().take() {
         let _ = worker.join();
     }
@@ -641,6 +683,7 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
     *state.message.lock().unwrap() = "Connessione al backend…".into();
     let running = state.running.clone();
     let message = state.message.clone();
+    let last_error = state.last_error.clone();
     let stats = state.stats.clone();
     let spawned = thread::Builder::new()
         .name("autoclicker-input".into())
@@ -682,8 +725,9 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
             };
             super::record_session(&stats);
             if let Err(err) = result {
-                *message.lock().unwrap() =
-                    crate::i18n::t("Errore: {error}").replace("{error}", &err.to_string());
+                let text = crate::i18n::t("Errore: {error}").replace("{error}", &err.to_string());
+                *message.lock().unwrap() = text.clone();
+                *last_error.lock().unwrap() = Some(text);
                 running.finish_with_error();
             } else if running.is_running() {
                 *message.lock().unwrap() = "Completato".into();
@@ -697,8 +741,9 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
         Ok(worker) => *state.worker.lock().unwrap() = Some(worker),
         Err(_) => {
             state.running.finish();
-            *state.message.lock().unwrap() =
-                crate::i18n::t("Impossibile avviare il thread dei click.");
+            let text = crate::i18n::t("Impossibile avviare il thread dei click.");
+            *state.message.lock().unwrap() = text.clone();
+            *state.last_error.lock().unwrap() = Some(text);
         }
     }
 }
@@ -752,6 +797,12 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
             return;
         }
     };
+    if path.trim().is_empty() {
+        let err = crate::i18n::t("Inserisci il percorso di un file profilo.");
+        *state.settings_error.lock().unwrap() = Some(err.clone());
+        *state.message.lock().unwrap() = err;
+        return;
+    }
     let opts = Options {
         interval_ms: gtk_spin_button_get_value_as_int(state.interval).max(1) as u64,
         interval_max_ms: gtk_spin_button_get_value_as_int(state.interval_max).max(1) as u64,
@@ -794,16 +845,30 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
         },
         macro_steps,
     };
-    *state.message.lock().unwrap() = match super::save_profile(&opts, &path) {
-        Ok(()) => crate::i18n::t("Profilo salvato: {path}").replace("{path}", &path),
-        Err(e) => crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string()),
-    };
+    match super::save_profile(&opts, &path) {
+        Ok(()) => {
+            *state.settings_error.lock().unwrap() = None;
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Profilo salvato: {path}").replace("{path}", &path);
+        }
+        Err(e) => {
+            let err = crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string());
+            *state.settings_error.lock().unwrap() = Some(err.clone());
+            *state.message.lock().unwrap() = err;
+        }
+    }
 }
 
 unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
     let state = &*(data.cast::<AppState>());
     let path =
         std::ffi::CStr::from_ptr(gtk_editable_get_text(state.profile_path)).to_string_lossy();
+    if path.trim().is_empty() {
+        let err = crate::i18n::t("Inserisci il percorso di un file profilo.");
+        *state.settings_error.lock().unwrap() = Some(err.clone());
+        *state.message.lock().unwrap() = err;
+        return;
+    }
     let mut opts = Options {
         interval_ms: 10,
         interval_max_ms: 10,
@@ -874,12 +939,14 @@ unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
             gtk_spin_button_set_value(state.delay, opts.delay_ms as f64);
             gtk_spin_button_set_value(state.max_runtime, opts.max_runtime_ms as f64);
             gtk_check_button_set_active(state.stop_on_input, opts.stop_on_input as c_int);
+            *state.settings_error.lock().unwrap() = None;
             *state.message.lock().unwrap() =
                 crate::i18n::t("Profilo caricato: {path}").replace("{path}", &path);
         }
         Err(e) => {
-            *state.message.lock().unwrap() =
-                crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string())
+            let err = crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string());
+            *state.settings_error.lock().unwrap() = Some(err.clone());
+            *state.message.lock().unwrap() = err;
         }
     }
 }
@@ -889,6 +956,12 @@ unsafe extern "C" fn duplicate_profile_button(_: *mut GtkWidget, data: *mut c_vo
     let path = std::ffi::CStr::from_ptr(gtk_editable_get_text(state.profile_path))
         .to_string_lossy()
         .into_owned();
+    if path.trim().is_empty() {
+        let err = crate::i18n::t("Inserisci il percorso di un file profilo.");
+        *state.settings_error.lock().unwrap() = Some(err.clone());
+        *state.message.lock().unwrap() = err;
+        return;
+    }
     let target = if let Some((stem, ext)) = path.rsplit_once('.') {
         format!("{stem}-copia.{ext}")
     } else {
@@ -897,23 +970,28 @@ unsafe extern "C" fn duplicate_profile_button(_: *mut GtkWidget, data: *mut c_vo
     match std::fs::copy(&path, &target) {
         Ok(_) => {
             gtk_editable_set_text(state.profile_path, c(&target).as_ptr());
+            *state.settings_error.lock().unwrap() = None;
             *state.message.lock().unwrap() =
                 crate::i18n::t("Profilo duplicato: {path}").replace("{path}", &target);
         }
         Err(e) => {
-            *state.message.lock().unwrap() =
-                crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string())
+            let err = crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string());
+            *state.settings_error.lock().unwrap() = Some(err.clone());
+            *state.message.lock().unwrap() = err;
         }
     }
 }
 
 unsafe extern "C" fn history_button(_: *mut GtkWidget, data: *mut c_void) {
     let state = &*(data.cast::<AppState>());
-    let content = match super::read_history() {
-        Ok(rows) if rows.is_empty() => "Nessuna sessione registrata".into(),
-        Ok(rows) => rows.into_iter().rev().collect::<Vec<_>>().join("\n"),
-        Err(e) => crate::i18n::t("Errore nel leggere la cronologia: {error}")
-            .replace("{error}", &e.to_string()),
+    let (content, is_error) = match super::read_history() {
+        Ok(rows) if rows.is_empty() => ("Nessuna sessione registrata".into(), false),
+        Ok(rows) => (rows.into_iter().rev().collect::<Vec<_>>().join("\n"), false),
+        Err(e) => (
+            crate::i18n::t("Errore nel leggere la cronologia: {error}")
+                .replace("{error}", &e.to_string()),
+            true,
+        ),
     };
     let window = gtk_application_window_new(state.app);
     gtk_window_set_title(window, c("Cronologia sessioni").as_ptr());
@@ -924,7 +1002,7 @@ unsafe extern "C" fn history_button(_: *mut GtkWidget, data: *mut c_void) {
     gtk_widget_set_margin_bottom(page, 20);
     gtk_widget_set_margin_start(page, 20);
     gtk_widget_set_margin_end(page, 20);
-    let history = label(&content, "subtitle");
+    let history = label(&content, if is_error { "error-banner" } else { "subtitle" });
     gtk_label_set_wrap(history, 1);
     gtk_widget_set_hexpand(history, 1);
     gtk_box_append(page, history);
@@ -965,6 +1043,16 @@ unsafe extern "C" fn preview_coordinates_button(_: *mut GtkWidget, data: *mut c_
                 crate::i18n::t("Errore: {error}").replace("{error}", &err);
         }
     }
+}
+
+unsafe extern "C" fn dismiss_main_error(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    *state.last_error.lock().unwrap() = None;
+}
+
+unsafe extern "C" fn dismiss_settings_error(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    *state.settings_error.lock().unwrap() = None;
 }
 
 unsafe extern "C" fn close_history(_: *mut GtkWidget, data: *mut c_void) {
@@ -1056,6 +1144,23 @@ unsafe extern "C" fn update_status(data: *mut c_void) -> c_int {
             state.coord_preview,
             CString::new(preview_text).unwrap().as_ptr(),
         );
+    }
+    let main_err = state.last_error.lock().unwrap().clone();
+    if let Some(err) = main_err {
+        gtk_label_set_text(state.error_label, CString::new(err).unwrap().as_ptr());
+        gtk_widget_set_visible(state.error_box, 1);
+    } else {
+        gtk_widget_set_visible(state.error_box, 0);
+    }
+    let settings_err = state.settings_error.lock().unwrap().clone();
+    if let Some(err) = settings_err {
+        gtk_label_set_text(
+            state.settings_error_label,
+            CString::new(err).unwrap().as_ptr(),
+        );
+        gtk_widget_set_visible(state.settings_error_box, 1);
+    } else {
+        gtk_widget_set_visible(state.settings_error_box, 0);
     }
     let running = state.running.is_running();
     let active = state.running.is_active();

@@ -322,6 +322,7 @@ fn translate_en(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Pick coordinates (3 s)",
         "Anteprima" => "Preview",
+        "Inserisci il percorso di un file profilo." => "Enter a profile file path.",
         _ => return None,
     })
 }
@@ -404,6 +405,7 @@ fn translate_fr(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Capturer les coordonnées (3 s)",
         "Anteprima" => "Aperçu",
+        "Inserisci il percorso di un file profilo." => "Entrez le chemin d’un fichier de profil.",
         _ => return None,
     })
 }
@@ -488,6 +490,7 @@ fn translate_de(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Koordinaten erfassen (3 s)",
         "Anteprima" => "Vorschau",
+        "Inserisci il percorso di un file profilo." => "Geben Sie den Pfad einer Profildatei ein.",
         _ => return None,
     })
 }
@@ -570,6 +573,7 @@ fn translate_es(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Capturar coordenadas (3 s)",
         "Anteprima" => "Vista previa",
+        "Inserisci il percorso di un file profilo." => "Introduce la ruta de un archivo de perfil.",
         _ => return None,
     })
 }
@@ -654,6 +658,9 @@ fn translate_pt(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Capturar coordenadas (3 s)",
         "Anteprima" => "Pré-visualizar",
+        "Inserisci il percorso di un file profilo." => {
+            "Introduza o caminho de um ficheiro de perfil."
+        }
         _ => return None,
     })
 }
@@ -736,6 +743,7 @@ fn translate_nl(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Coördinaten vastleggen (3 s)",
         "Anteprima" => "Voorbeeld",
+        "Inserisci il percorso di un file profilo." => "Voer het pad van een profielbestand in.",
         _ => return None,
     })
 }
@@ -818,6 +826,7 @@ fn translate_pl(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Pobierz współrzędne (3 s)",
         "Anteprima" => "Podgląd",
+        "Inserisci il percorso di un file profilo." => "Wpisz ścieżkę pliku profilu.",
         _ => return None,
     })
 }
@@ -900,6 +909,7 @@ fn translate_ro(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Captează coordonatele (3 s)",
         "Anteprima" => "Previzualizare",
+        "Inserisci il percorso di un file profilo." => "Introduceți calea unui fișier de profil.",
         _ => return None,
     })
 }
@@ -982,6 +992,7 @@ fn translate_cs(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Zachytit souřadnice (3 s)",
         "Anteprima" => "Náhled",
+        "Inserisci il percorso di un file profilo." => "Zadejte cestu k souboru profilu.",
         _ => return None,
     })
 }
@@ -1064,6 +1075,7 @@ fn translate_sk(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Zachytiť súradnice (3 s)",
         "Anteprima" => "Náhľad",
+        "Inserisci il percorso di un file profilo." => "Zadajte cestu k súboru profilu.",
         _ => return None,
     })
 }
@@ -1150,6 +1162,7 @@ fn translate_hu(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Koordináták rögzítése (3 mp)",
         "Anteprima" => "Előnézet",
+        "Inserisci il percorso di un file profilo." => "Adja meg a profilfájl elérési útját.",
         _ => return None,
     })
 }
@@ -1234,6 +1247,7 @@ fn translate_sv(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Hämta koordinater (3 s)",
         "Anteprima" => "Förhandsvisning",
+        "Inserisci il percorso di un file profilo." => "Ange sökvägen till en profilfil.",
         _ => return None,
     })
 }
@@ -1316,6 +1330,7 @@ fn translate_no(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Hent koordinater (3 s)",
         "Anteprima" => "Forhåndsvisning",
+        "Inserisci il percorso di un file profilo." => "Skriv inn banen til en profilfil.",
         _ => return None,
     })
 }
@@ -1398,6 +1413,7 @@ fn translate_da(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Hent koordinater (3 s)",
         "Anteprima" => "Forhåndsvisning",
+        "Inserisci il percorso di un file profilo." => "Indtast stien til en profilfil.",
         _ => return None,
     })
 }
@@ -1482,6 +1498,7 @@ fn translate_fi(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Poimi koordinaatit (3 s)",
         "Anteprima" => "Esikatselu",
+        "Inserisci il percorso di un file profilo." => "Anna profiilitiedoston polku.",
         _ => return None,
     })
 }
@@ -1564,6 +1581,7 @@ fn translate_ca(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Captura coordenades (3 s)",
         "Anteprima" => "Previsualització",
+        "Inserisci il percorso di un file profilo." => "Introdueix el camí d’un fitxer de perfil.",
         _ => return None,
     })
 }
@@ -1646,6 +1664,7 @@ fn translate_hr(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Uhvati koordinate (3 s)",
         "Anteprima" => "Pregled",
+        "Inserisci il percorso di un file profilo." => "Unesite putanju datoteke profila.",
         _ => return None,
     })
 }
@@ -1726,6 +1745,7 @@ fn translate_tr(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Koordinatları yakala (3 sn)",
         "Anteprima" => "Önizleme",
+        "Inserisci il percorso di un file profilo." => "Bir profil dosyasının yolunu girin.",
         _ => return None,
     })
 }
@@ -1808,6 +1828,9 @@ fn translate_el(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Λήψη συντεταγμένων (3 δ)",
         "Anteprima" => "Προεπισκόπηση",
+        "Inserisci il percorso di un file profilo." => {
+            "Εισαγάγετε τη διαδρομή ενός αρχείου προφίλ."
+        }
         _ => return None,
     })
 }
@@ -1890,6 +1913,7 @@ fn translate_ru(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Захватить координаты (3 с)",
         "Anteprima" => "Предпросмотр",
+        "Inserisci il percorso di un file profilo." => "Введите путь к файлу профиля.",
         _ => return None,
     })
 }
@@ -1972,6 +1996,7 @@ fn translate_uk(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Захопити координати (3 с)",
         "Anteprima" => "Перегляд",
+        "Inserisci il percorso di un file profilo." => "Введіть шлях до файлу профілю.",
         _ => return None,
     })
 }
@@ -2054,6 +2079,7 @@ fn translate_bg(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "Улови координати (3 с)",
         "Anteprima" => "Преглед",
+        "Inserisci il percorso di un file profilo." => "Въведете път до профилен файл.",
         _ => return None,
     })
 }
@@ -2136,6 +2162,9 @@ fn translate_ja(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "座標を取得 (3秒)",
         "Anteprima" => "プレビュー",
+        "Inserisci il percorso di un file profilo." => {
+            "プロファイルファイルのパスを入力してください。"
+        }
         _ => return None,
     })
 }
@@ -2216,6 +2245,7 @@ fn translate_ko(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "좌표 가져오기 (3초)",
         "Anteprima" => "미리보기",
+        "Inserisci il percorso di un file profilo." => "프로필 파일 경로를 입력하세요.",
         _ => return None,
     })
 }
@@ -2296,6 +2326,7 @@ fn translate_zh_cn(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "拾取坐标 (3秒)",
         "Anteprima" => "预览",
+        "Inserisci il percorso di un file profilo." => "请输入配置文件路径。",
         _ => return None,
     })
 }
@@ -2376,6 +2407,7 @@ fn translate_zh_tw(it: &str) -> Option<&'static str> {
         }
         "Rileva coordinate (3 s)" => "擷取座標 (3秒)",
         "Anteprima" => "預覽",
+        "Inserisci il percorso di un file profilo." => "請輸入設定檔路徑。",
         _ => return None,
     })
 }
@@ -2415,7 +2447,7 @@ mod tests {
         Language::TraditionalChinese,
     ];
 
-    const UI_KEYS: [&str; 68] = [
+    const UI_KEYS: [&str; 69] = [
         "Impostazioni · AutoClick",
         "Controllo semplice, click precisi.",
         "Pronto",
@@ -2484,6 +2516,7 @@ mod tests {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
         "Rileva coordinate (3 s)",
         "Anteprima",
+        "Inserisci il percorso di un file profilo.",
     ];
 
     #[test]

@@ -61,7 +61,7 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [~] Miglioramento del sistema di profili: validazione dei valori e scrittura tramite file temporaneo; restano da completare gestione versioni, importazione/esportazione robusta e UX GUI.
 - [ ] Importazione ed esportazione dei profili.
 - [ ] Indicatore visivo dello stato del motore.
-- [ ] Miglioramento della gestione degli errori nella GUI.
+- [~] Miglioramento della gestione degli errori nella GUI: aggiunti banner di errore dedicati e chiudibili nella finestra principale e nelle impostazioni GTK4, validazione percorso profilo vuoto, etichetta di errore dedicata in Win32 con testo rosso (`WM_CTLCOLORSTATIC`) e traduzioni i18n; restano da verificare le GUI a runtime su Linux e Windows.
 - [ ] Validazione dei parametri.
 
 Nota avanzamento: il limite `max_runtime_ms` ora limita anche le attese interne di HOLD e doppio click; test dedicati verificano il rilascio del pulsante e l'omissione del secondo click oltre la scadenza.
