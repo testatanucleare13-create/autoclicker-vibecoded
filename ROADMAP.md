@@ -60,7 +60,7 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [~] Hotkey personalizzabili: Linux accetta `AUTOCLICKER_HOTKEY` per il trigger preferito; la configurazione GUI e il supporto Windows restano da aggiungere.
 - [~] Miglioramento del sistema di profili: validazione dei valori e scrittura tramite file temporaneo; restano da completare gestione versioni, importazione/esportazione robusta e UX GUI.
 - [ ] Importazione ed esportazione dei profili.
-- [ ] Indicatore visivo dello stato del motore.
+- [~] Indicatore visivo dello stato del motore: aggiunto `EngineState` in `RunControl` (`Idle`, `Starting`, `Running`, `Stopping`, `Error`) con badge visivo in GTK4 e Win32 e traduzioni i18n; restano da verificare le GUI a runtime su Linux e Windows.
 - [~] Miglioramento della gestione degli errori nella GUI: aggiunti banner di errore dedicati e chiudibili nella finestra principale e nelle impostazioni GTK4, validazione percorso profilo vuoto, etichetta di errore dedicata in Win32 con testo rosso (`WM_CTLCOLORSTATIC`) e traduzioni i18n; restano da verificare le GUI a runtime su Linux e Windows.
 - [ ] Validazione dei parametri.
 
