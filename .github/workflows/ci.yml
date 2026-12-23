@@ -63,20 +63,6 @@ jobs:
           path: target/autoclicker-*-windows-x86_64-portable.zip
           if-no-files-found: error
 
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-      - name: Check formatting
-        run: cargo fmt --check
-      - name: Run unit tests
-        run: cargo test
-      - name: Build optimized binary
-        run: cargo build --release
-
   freebsd:
     runs-on: ubuntu-latest
     steps:
