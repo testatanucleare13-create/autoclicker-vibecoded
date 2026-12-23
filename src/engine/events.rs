@@ -31,7 +31,7 @@ pub(crate) struct RuntimeStats {
     pub(crate) latency_max_ns: AtomicU64,
     latency_buckets: [AtomicU64; 16],
     pub(crate) jitter_total_ns: AtomicU64,
-    jitter_samples: AtomicU64,
+    pub(super) jitter_samples: AtomicU64,
     pub(crate) jitter_max_ns: AtomicU64,
     jitter_buckets: [AtomicU64; 16],
     failed_events: AtomicU64,

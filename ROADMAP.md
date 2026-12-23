@@ -43,7 +43,7 @@ Obiettivo: consolidare il progetto dopo il big refactoring.
 - [x] Tentare sempre il rilascio dopo press, anche in caso di errore di press o arresto durante hold; un errore del backend durante release non può essere risolto dal motore.
 - [~] Verificare il comportamento di arresto immediato: le attese sono interrompibili, ma le chiamate backend sincrone non lo sono.
 - [~] Testare la compilazione su Linux e Windows: Linux verificato localmente; Windows verificato con `cargo check --target x86_64-pc-windows-gnu`, ma runtime e GUI restano da verificare.
-- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (43 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
+- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (46 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
 
 Criterio di completamento:
 Motore stabile, testabile indipendentemente dalla GUI e con gestione sicura degli errori.

@@ -11,6 +11,10 @@ pub(crate) use timer::{RunControl, TimerBenchmark, TimerMode, benchmark_timer};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ClickMode, ClickPosition, MacroStep, Options};
+    use scheduler::random_between;
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
 
     #[derive(Default)]
     struct MockBackend {

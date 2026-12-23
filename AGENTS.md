@@ -7,7 +7,7 @@ AutoClick è un autoclicker scritto in Rust con GUI nativa su Linux e Windows. I
 ## Mappa del codice
 
 - `src/main.rs`: CLI, profili, cronologia sessioni e collegamento tra motore e GUI.
-- `src/engine.rs`: controllo di esecuzione, timer e statistiche.
+- `src/engine.rs`: facciata pubblica del motore; `src/engine/timer.rs` gestisce attese e benchmark timer, `src/engine/scheduler.rs` orchestra cicli e macro, `src/engine/events.rs` gestisce backend, press/release e statistiche.
 - `src/i18n.rs`: scelta lingua, persistenza della preferenza e traduzioni UI.
 - `src/gui/linux.rs`: GUI GTK4, profili, hotkey, tema e stato Linux.
 - `src/gui/windows.rs`: GUI Win32 e stato Windows.
