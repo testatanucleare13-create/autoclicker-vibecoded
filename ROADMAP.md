@@ -38,12 +38,12 @@ Obiettivo: consolidare il progetto dopo il big refactoring.
 - [x] Mantenere engine.rs come coordinatore del motore.
 - [x] Verificare le interfacce dei backend; i metodi click ridondanti sono stati rimossi e press/release sono l'interfaccia usata dal motore.
 - [~] Migliorare i test indipendenti del motore: test mock coprono sequenze single/double, errore press/release e stop durante hold; restano casi backend, coordinate e stop su ulteriori fasi.
-- [~] Verificare la gestione dei thread: i worker di click GUI vengono ora conservati e attesi alla chiusura; il listener hotkey Linux e le verifiche di chiusura multipiattaforma restano da coprire.
-- [~] Verificare la sincronizzazione degli eventi: aggiunti test su stop durante hold ed errori press/release; resta una verifica sistematica tra worker GUI, chiusura e aggiornamenti UI.
+- [~] Verificare la gestione dei thread: i worker di click GUI e il listener hotkey Linux vengono conservati e attesi alla chiusura; il listener hotkey ora osserva una richiesta di stop cancellabile. Restano da verificare la chiusura Windows su target Windows e il ciclo del portale durante la chiusura reale.
+- [~] Verificare la sincronizzazione degli eventi: testano stop durante hold, wake su finish e start concorrenti (un solo worker può partire), oltre a errori press/release; resta da verificare il coordinamento GUI tra chiusura e aggiornamenti UI in runtime.
 - [x] Tentare sempre il rilascio dopo press, anche in caso di errore di press o arresto durante hold; un errore del backend durante release non può essere risolto dal motore.
 - [~] Verificare il comportamento di arresto immediato: le attese sono interrompibili, ma le chiamate backend sincrone non lo sono.
 - [~] Testare la compilazione su Linux e Windows: Linux verificato localmente; Windows verificato con `cargo check --target x86_64-pc-windows-gnu`, ma runtime e GUI restano da verificare.
-- [ ] Individuare e correggere eventuali regressioni.
+- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (21 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
 
 Criterio di completamento:
 Motore stabile, testabile indipendentemente dalla GUI e con gestione sicura degli errori.

@@ -130,6 +130,8 @@ struct AppState {
     hotkey_status: Arc<Mutex<String>>,
     hotkey_label: *mut GtkWidget,
     worker: Mutex<Option<thread::JoinHandle<()>>>,
+    hotkey_stop: Arc<AtomicBool>,
+    hotkey_worker: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
 const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
@@ -340,6 +342,7 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_window_set_child(settings_window, settings_scroll);
 
     let hotkey_toggle = Arc::new(AtomicBool::new(false));
+    let hotkey_stop = Arc::new(AtomicBool::new(false));
     let hotkey_status = Arc::new(Mutex::new("Hotkey globale: registrazione…".into()));
     let state = Box::into_raw(Box::new(AppState {
         app,
@@ -372,6 +375,8 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         hotkey_status: hotkey_status.clone(),
         hotkey_label,
         worker: Mutex::new(None),
+        hotkey_stop: hotkey_stop.clone(),
+        hotkey_worker: Mutex::new(None),
     }));
     connect(start, "clicked", toggle, state.cast());
     connect(settings, "clicked", show_settings, settings_window.cast());
@@ -383,18 +388,23 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     (*state).status_timer = g_timeout_add(200, Some(update_status), state.cast());
     let hotkey_status_worker = hotkey_status.clone();
     let hotkey_toggle_worker = hotkey_toggle.clone();
-    let _ = thread::Builder::new()
+    let hotkey_stop_worker = hotkey_stop.clone();
+    let hotkey_worker = thread::Builder::new()
         .name("autoclicker-global-hotkey".into())
         .spawn(move || {
             if let Err(error) = crate::platform::global_shortcut::listen(
                 hotkey_toggle_worker,
                 hotkey_status_worker.clone(),
+                hotkey_stop_worker,
             ) {
                 *hotkey_status_worker.lock().unwrap() =
                     crate::i18n::t("Hotkey globale non disponibile: {error}")
                         .replace("{error}", &error);
             }
         });
+    if let Ok(worker) = hotkey_worker {
+        *(*state).hotkey_worker.lock().unwrap() = Some(worker);
+    }
     connect_close(window, close_main, state.cast());
     connect_close(settings_window, hide_settings, ptr::null_mut());
     gtk_window_present(window);
@@ -437,7 +447,11 @@ unsafe fn connect_close(
 unsafe extern "C" fn close_main(_: *mut GtkWidget, data: *mut c_void) -> c_int {
     let state = &mut *(data.cast::<AppState>());
     state.running.stop();
+    state.hotkey_stop.store(true, Ordering::Release);
     if let Some(worker) = state.worker.lock().unwrap().take() {
+        let _ = worker.join();
+    }
+    if let Some(worker) = state.hotkey_worker.lock().unwrap().take() {
         let _ = worker.join();
     }
     gtk_window_destroy(state.settings_window);

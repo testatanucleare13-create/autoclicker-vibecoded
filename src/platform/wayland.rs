@@ -50,8 +50,10 @@ unsafe extern "C" {
 }
 
 const POLLIN: i16 = 1;
+const OEFFIS_NONE: c_int = 0;
 const OEFFIS_CONNECTED: c_int = 1;
 const OEFFIS_CLOSED: c_int = 2;
+const OEFFIS_DISCONNECTED: c_int = 3;
 const EI_DISCONNECT: c_int = 2;
 const EI_SEAT_ADDED: c_int = 3;
 const EI_DEVICE_ADDED: c_int = 5;
@@ -110,10 +112,12 @@ impl Session {
                 wait_fd(oeffis_get_fd(portal), -1)?;
                 oeffis_dispatch(portal);
                 match oeffis_get_event(portal) {
+                    OEFFIS_NONE => continue,
                     OEFFIS_CONNECTED => break,
                     OEFFIS_CLOSED => {
                         return Err("sessione RemoteDesktop chiusa dal compositor".into());
                     }
+                    OEFFIS_DISCONNECTED => return Err(error(portal)),
                     _ => return Err(error(portal)),
                 }
             }

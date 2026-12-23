@@ -694,6 +694,49 @@ mod tests {
     }
 
     #[test]
+    fn only_one_concurrent_start_can_activate_a_run() {
+        let control = std::sync::Arc::new(RunControl::new());
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(9));
+        let workers: Vec<_> = (0..8)
+            .map(|_| {
+                let control = control.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    control.start()
+                })
+            })
+            .collect();
+        barrier.wait();
+        let started = workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .filter(|started| *started)
+            .count();
+        assert_eq!(started, 1);
+        assert!(control.is_running());
+        assert!(control.is_active());
+        control.finish();
+    }
+
+    #[test]
+    fn finish_wakes_waiters_and_allows_a_new_run() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let worker_control = control.clone();
+        let worker = std::thread::spawn(move || {
+            worker_control.wait_for(Duration::from_secs(30), TimerMode::Balanced)
+        });
+        std::thread::sleep(Duration::from_millis(10));
+        control.finish();
+        assert!(!worker.join().unwrap());
+        assert!(!control.is_running());
+        assert!(!control.is_active());
+        assert!(control.start());
+        control.finish();
+    }
+
+    #[test]
     fn timer_benchmark_measures_without_an_input_backend() {
         let result = benchmark_timer(1, 4, TimerMode::Balanced).unwrap();
         assert!(result.elapsed >= Duration::from_millis(4));

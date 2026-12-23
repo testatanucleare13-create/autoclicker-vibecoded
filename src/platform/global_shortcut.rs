@@ -5,7 +5,11 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-pub(crate) fn listen(toggle: Arc<AtomicBool>, status: Arc<Mutex<String>>) -> Result<(), String> {
+pub(crate) fn listen(
+    toggle: Arc<AtomicBool>,
+    status: Arc<Mutex<String>>,
+    stop: Arc<AtomicBool>,
+) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -59,12 +63,23 @@ pub(crate) fn listen(toggle: Arc<AtomicBool>, status: Arc<Mutex<String>>) -> Res
             .receive_activated()
             .await
             .map_err(|error| format!("ascolto hotkey fallito: {error}"))?;
-        while let Some(event) = activated.next().await {
-            if event.shortcut_id() == "toggle-autoclicker-ctrl-alt-k" {
-                toggle.store(true, Ordering::Release);
-                *status.lock().unwrap() = "Hotkey globale attiva: Ctrl+Alt+K".into();
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_millis(100)) => {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                }
+                event = activated.next() => match event {
+                    Some(event) if event.shortcut_id() == "toggle-autoclicker-ctrl-alt-k" => {
+                        toggle.store(true, Ordering::Release);
+                        *status.lock().unwrap() = "Hotkey globale attiva: Ctrl+Alt+K".into();
+                    }
+                    Some(_) => {}
+                    None => return Err("ascolto della hotkey terminato".into()),
+                }
             }
         }
-        Err("ascolto della hotkey terminato".into())
+        Ok(())
     })
 }
