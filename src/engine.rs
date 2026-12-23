@@ -310,7 +310,6 @@ fn histogram_percentile_us(buckets: &[AtomicU64; 16], percentile: u64) -> f64 {
 }
 
 pub(crate) trait InputBackend {
-    fn click(&mut self, button: u32) -> Result<(), String>;
     fn press(&mut self, button: u32) -> Result<(), String>;
     fn release(&mut self, button: u32) -> Result<(), String>;
     fn move_to(&mut self, x: i32, y: i32) -> Result<(), String>;
@@ -325,7 +324,7 @@ pub(crate) fn benchmark_clicks<B: InputBackend>(
 ) -> Result<Duration, String> {
     let started = Instant::now();
     for _ in 0..count {
-        timed_event(stats, || clicker.click(button))?;
+        press_and_release(stats, clicker, button, || {})?;
         stats.clicks.fetch_add(1, Ordering::Relaxed);
     }
     let elapsed = started.elapsed();
@@ -333,6 +332,23 @@ pub(crate) fn benchmark_clicks<B: InputBackend>(
         .elapsed_ms
         .store(elapsed.as_millis().max(1) as u64, Ordering::Relaxed);
     Ok(elapsed)
+}
+
+fn press_and_release<B: InputBackend>(
+    stats: &RuntimeStats,
+    clicker: &mut B,
+    button: u32,
+    after_press: impl FnOnce(),
+) -> Result<(), String> {
+    let press_result = timed_event(stats, || clicker.press(button));
+    if press_result.is_ok() {
+        after_press();
+    }
+    let release_result = timed_event(stats, || clicker.release(button));
+    match (press_result, release_result) {
+        (Err(error), _) => Err(error),
+        (Ok(()), result) => result,
+    }
 }
 
 fn timed_event<T>(
@@ -388,23 +404,23 @@ pub(crate) fn run<B: InputBackend>(
 
         match opts.mode {
             ClickMode::Single => {
-                timed_event(stats, || clicker.click(opts.button))?;
+                press_and_release(stats, clicker, opts.button, || {})?;
                 stats.clicks.fetch_add(1, Ordering::Relaxed);
             }
             ClickMode::Double => {
-                timed_event(stats, || clicker.click(opts.button))?;
+                press_and_release(stats, clicker, opts.button, || {})?;
                 stats.clicks.fetch_add(1, Ordering::Relaxed);
                 if !running.wait_for(Duration::from_millis(50), opts.timer_mode) {
                     break;
                 }
-                timed_event(stats, || clicker.click(opts.button))?;
+                press_and_release(stats, clicker, opts.button, || {})?;
                 stats.clicks.fetch_add(1, Ordering::Relaxed);
             }
             ClickMode::Hold => {
-                timed_event(stats, || clicker.press(opts.button))?;
-                let until = Instant::now() + Duration::from_millis(opts.hold_ms);
-                running.wait_until(until, opts.timer_mode);
-                timed_event(stats, || clicker.release(opts.button))?;
+                press_and_release(stats, clicker, opts.button, || {
+                    let until = Instant::now() + Duration::from_millis(opts.hold_ms);
+                    running.wait_until(until, opts.timer_mode);
+                })?;
                 stats.clicks.fetch_add(1, Ordering::Relaxed);
             }
         }
@@ -453,18 +469,17 @@ mod tests {
 
     #[derive(Default)]
     struct MockBackend {
-        clicks: u64,
+        presses: u64,
+        releases: u64,
     }
 
     impl InputBackend for MockBackend {
-        fn click(&mut self, _: u32) -> Result<(), String> {
-            self.clicks += 1;
-            Ok(())
-        }
         fn press(&mut self, _: u32) -> Result<(), String> {
+            self.presses += 1;
             Ok(())
         }
         fn release(&mut self, _: u32) -> Result<(), String> {
+            self.releases += 1;
             Ok(())
         }
         fn move_to(&mut self, _: i32, _: i32) -> Result<(), String> {
@@ -473,6 +488,91 @@ mod tests {
         fn physical_input_active(&self) -> bool {
             false
         }
+    }
+
+    struct ReleaseSafetyBackend {
+        events: Vec<&'static str>,
+        fail_press: bool,
+        fail_release: bool,
+    }
+
+    impl InputBackend for ReleaseSafetyBackend {
+        fn press(&mut self, _: u32) -> Result<(), String> {
+            self.events.push("press");
+            if self.fail_press {
+                Err("press failed".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn release(&mut self, _: u32) -> Result<(), String> {
+            self.events.push("release");
+            if self.fail_release {
+                Err("release failed".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn move_to(&mut self, _: i32, _: i32) -> Result<(), String> {
+            Ok(())
+        }
+        fn physical_input_active(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn release_is_attempted_even_when_press_returns_an_error() {
+        let stats = RuntimeStats::default();
+        let mut backend = ReleaseSafetyBackend {
+            events: Vec::new(),
+            fail_press: true,
+            fail_release: false,
+        };
+        assert_eq!(
+            press_and_release(&stats, &mut backend, 1, || {}),
+            Err("press failed".into())
+        );
+        assert_eq!(backend.events, ["press", "release"]);
+    }
+
+    #[test]
+    fn release_error_is_reported_after_successful_press() {
+        let stats = RuntimeStats::default();
+        let mut backend = ReleaseSafetyBackend {
+            events: Vec::new(),
+            fail_press: false,
+            fail_release: true,
+        };
+        assert_eq!(
+            press_and_release(&stats, &mut backend, 1, || {}),
+            Err("release failed".into())
+        );
+        assert_eq!(backend.events, ["press", "release"]);
+    }
+
+    #[test]
+    fn hold_release_runs_when_stop_interrupts_the_hold() {
+        let stats = RuntimeStats::default();
+        let control = RunControl::new();
+        assert!(control.start());
+        let mut backend = ReleaseSafetyBackend {
+            events: Vec::new(),
+            fail_press: false,
+            fail_release: false,
+        };
+        assert!(
+            press_and_release(&stats, &mut backend, 1, || {
+                control.stop();
+                assert!(
+                    !control
+                        .wait_until(Instant::now() + Duration::from_secs(5), TimerMode::Balanced)
+                );
+            })
+            .is_ok()
+        );
+        assert_eq!(backend.events, ["press", "release"]);
+        control.finish();
     }
 
     #[test]
@@ -509,9 +609,72 @@ mod tests {
 
         run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
         control.finish();
-        assert_eq!(backend.clicks, 4);
+        assert_eq!(backend.presses, 4);
+        assert_eq!(backend.releases, 4);
         assert_eq!(stats.clicks.load(Ordering::Relaxed), 4);
         assert_eq!(stats.jitter_samples.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn double_click_sends_two_balanced_press_release_pairs() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 1,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Double,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 1,
+            delay_ms: 0,
+            max_runtime_ms: 0,
+            stop_on_input: false,
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!((backend.presses, backend.releases), (2, 2));
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn engine_attempts_release_and_returns_press_error() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = ReleaseSafetyBackend {
+            events: Vec::new(),
+            fail_press: true,
+            fail_release: false,
+        };
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 1,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Single,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 1,
+            delay_ms: 0,
+            max_runtime_ms: 0,
+            stop_on_input: false,
+        };
+        assert_eq!(
+            run(options, &control, &stats, &mut backend, Instant::now()),
+            Err("press failed".into())
+        );
+        control.finish();
+        assert_eq!(backend.events, ["press", "release"]);
     }
 
     #[test]

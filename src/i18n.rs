@@ -85,12 +85,16 @@ pub fn restart_for_language(index: usize) {
         return;
     }
     if let Ok(exe) = std::env::current_exe() {
-        if std::process::Command::new(exe)
-            .arg("--gui")
-            .env_remove("AUTOCLICKER_LANG")
-            .spawn()
-            .is_ok()
+        let mut command = std::process::Command::new(exe);
+        command.arg("--gui").env_remove("AUTOCLICKER_LANG");
+        #[cfg(unix)]
         {
+            use std::os::unix::process::CommandExt;
+            let error = command.exec();
+            eprintln!("impossibile riavviare l'interfaccia: {error}");
+        }
+        #[cfg(not(unix))]
+        if command.spawn().is_ok() {
             std::process::exit(0);
         }
     }

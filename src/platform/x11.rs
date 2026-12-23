@@ -44,10 +44,6 @@ impl Display {
         }
     }
 
-    pub fn click(&self, button: u32) -> Result<(), String> {
-        self.press(button)?;
-        self.release(button)
-    }
     pub fn press(&self, button: u32) -> Result<(), String> {
         unsafe {
             if XTestFakeButtonEvent(self.0, button, 1, 0) == 0 {

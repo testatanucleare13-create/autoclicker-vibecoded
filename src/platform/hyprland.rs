@@ -105,14 +105,4 @@ impl Session {
         self.pointer.frame();
         self.flush("rilascio click Hyprland fallito")
     }
-
-    pub fn click(&self, button: u32) -> Result<(), String> {
-        self.pointer
-            .button(self.timestamp(), button, ButtonState::Pressed);
-        self.pointer.frame();
-        self.pointer
-            .button(self.timestamp(), button, ButtonState::Released);
-        self.pointer.frame();
-        self.flush("invio click Hyprland fallito")
-    }
 }

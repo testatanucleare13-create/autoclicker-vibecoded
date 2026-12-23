@@ -54,11 +54,11 @@ Su Windows `SendInput` rispetta i limiti di integrità/UIPI del sistema e non pu
 
 ## Pacchetti Linux
 
-Per creare un pacchetto Debian/Ubuntu, installa le dipendenze di compilazione indicate sopra e `dpkg-dev`, poi esegui `bash packaging/build-deb.sh`. Il `.deb` viene creato in `target/`.
+Per creare e installare un pacchetto Debian/Ubuntu, installa le dipendenze di compilazione indicate sopra e `dpkg-dev`, poi esegui `bash packaging/build-deb.sh`. Il `.deb` viene creato in `target/` e installato con `sudo dpkg -i`.
 
 Per generare un AppImage servono `linuxdeploy` con il plugin AppImage, oltre alle dipendenze di compilazione. Esegui `bash packaging/build-appimage.sh`; l'immagine viene salvata in `target/`. XDG RemoteDesktop e il backend del compositor restano servizi del sistema ospite anche quando l'app è distribuita come AppImage.
 
-Su Arch Linux installa `base-devel`, Rust/Cargo e le dipendenze native dichiarate nel `PKGBUILD`, poi esegui `bash packaging/build-arch.sh`; il pacchetto `.pkg.tar.zst` viene scritto in `target/`.
+Su Arch Linux installa `base-devel`, Rust/Cargo e le dipendenze native dichiarate nel `PKGBUILD`, poi esegui `bash packaging/build-arch.sh`; il pacchetto `.pkg.tar.zst` viene scritto in `target/` e installato con `sudo pacman -U`.
 
 ## Windows portable
 

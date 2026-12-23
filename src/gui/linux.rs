@@ -28,6 +28,8 @@ unsafe extern "C" {
     fn gtk_window_destroy(window: *mut GtkWidget);
     fn gtk_window_set_default_size(window: *mut GtkWidget, width: c_int, height: c_int);
     fn gtk_window_set_child(window: *mut GtkWidget, child: *mut GtkWidget);
+    fn gtk_scrolled_window_new() -> *mut GtkWidget;
+    fn gtk_scrolled_window_set_child(window: *mut GtkWidget, child: *mut GtkWidget);
     fn gtk_window_present(window: *mut GtkWidget);
     fn gtk_box_new(orientation: c_int, spacing: c_int) -> *mut GtkWidget;
     fn gtk_box_append(b: *mut GtkWidget, child: *mut GtkWidget);
@@ -57,6 +59,7 @@ unsafe extern "C" {
     fn gtk_widget_set_margin_end(widget: *mut GtkWidget, margin: c_int);
     fn gtk_widget_add_css_class(widget: *mut GtkWidget, name: *const c_char);
     fn gtk_widget_set_hexpand(widget: *mut GtkWidget, expand: c_int);
+    fn gtk_widget_set_vexpand(widget: *mut GtkWidget, expand: c_int);
     fn gtk_css_provider_new() -> *mut GtkCssProvider;
     fn gtk_css_provider_load_from_data(
         provider: *mut GtkCssProvider,
@@ -99,6 +102,7 @@ unsafe extern "C" {
 struct AppState {
     app: *mut GtkApplication,
     window: *mut GtkWidget,
+    settings_window: *mut GtkWidget,
     interval: *mut GtkWidget,
     interval_max: *mut GtkWidget,
     count: *mut GtkWidget,
@@ -125,10 +129,11 @@ struct AppState {
     hotkey_toggle: Arc<AtomicBool>,
     hotkey_status: Arc<Mutex<String>>,
     hotkey_label: *mut GtkWidget,
+    worker: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
-const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 16px; padding: 20px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 160px; min-height: 34px; }";
-const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 16px; padding: 20px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 160px; min-height: 34px; }";
+const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
+const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
 
 fn c(s: &str) -> CString {
     CString::new(crate::i18n::t(s)).unwrap()
@@ -140,7 +145,7 @@ unsafe fn label(text: &str, class: &str) -> *mut GtkWidget {
     w
 }
 unsafe fn row(parent: *mut GtkWidget, title: &str, control: *mut GtkWidget) {
-    let b = gtk_box_new(0, 16);
+    let b = gtk_box_new(0, 10);
     let l = label(title, "field-label");
     gtk_widget_set_hexpand(l, 1);
     gtk_box_append(b, l);
@@ -179,7 +184,7 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     // Keep the hidden settings window and its child controls alive until it is opened.
     g_object_ref(settings_window.cast());
     gtk_window_set_title(settings_window, c("Impostazioni · AutoClick").as_ptr());
-    gtk_window_set_default_size(settings_window, 520, 760);
+    gtk_window_set_default_size(settings_window, 540, 700);
     gtk_window_set_transient_for(settings_window, window);
 
     let css = gtk_css_provider_new();
@@ -211,8 +216,9 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     let hotkey_label = label("Hotkey globale: registrazione…", "subtitle");
     gtk_box_append(page, hotkey_label);
 
-    let settings_page = gtk_box_new(1, 18);
+    let settings_page = gtk_box_new(1, 10);
     gtk_widget_add_css_class(settings_page, c("page").as_ptr());
+    gtk_widget_add_css_class(settings_page, c("settings-page").as_ptr());
     let settings_title = label("Impostazioni", "hero");
     gtk_box_append(settings_page, settings_title);
     let languages = [
@@ -242,7 +248,7 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     connect_notify(language, change_language);
     let dark_mode = gtk_check_button_new_with_label(c("Modalità scura").as_ptr());
     gtk_box_append(settings_page, dark_mode);
-    let card = gtk_box_new(1, 14);
+    let card = gtk_box_new(1, 8);
     gtk_widget_add_css_class(card, c("card").as_ptr());
     gtk_box_append(card, label("CONFIGURAZIONE", "section-title"));
     let interval = gtk_spin_button_new_with_range(1.0, 60000.0, 1.0);
@@ -324,17 +330,21 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_widget_set_margin_start(page, 8);
     gtk_widget_set_margin_end(page, 8);
     gtk_window_set_child(window, page);
-    gtk_widget_set_margin_top(settings_page, 8);
-    gtk_widget_set_margin_bottom(settings_page, 8);
-    gtk_widget_set_margin_start(settings_page, 8);
-    gtk_widget_set_margin_end(settings_page, 8);
-    gtk_window_set_child(settings_window, settings_page);
+    gtk_widget_set_margin_top(settings_page, 4);
+    gtk_widget_set_margin_bottom(settings_page, 4);
+    gtk_widget_set_margin_start(settings_page, 4);
+    gtk_widget_set_margin_end(settings_page, 4);
+    let settings_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_child(settings_scroll, settings_page);
+    gtk_widget_set_vexpand(settings_scroll, 1);
+    gtk_window_set_child(settings_window, settings_scroll);
 
     let hotkey_toggle = Arc::new(AtomicBool::new(false));
     let hotkey_status = Arc::new(Mutex::new("Hotkey globale: registrazione…".into()));
     let state = Box::into_raw(Box::new(AppState {
         app,
         window,
+        settings_window,
         interval,
         interval_max,
         count,
@@ -361,6 +371,7 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         hotkey_toggle: hotkey_toggle.clone(),
         hotkey_status: hotkey_status.clone(),
         hotkey_label,
+        worker: Mutex::new(None),
     }));
     connect(start, "clicked", toggle, state.cast());
     connect(settings, "clicked", show_settings, settings_window.cast());
@@ -426,6 +437,10 @@ unsafe fn connect_close(
 unsafe extern "C" fn close_main(_: *mut GtkWidget, data: *mut c_void) -> c_int {
     let state = &mut *(data.cast::<AppState>());
     state.running.stop();
+    if let Some(worker) = state.worker.lock().unwrap().take() {
+        let _ = worker.join();
+    }
+    gtk_window_destroy(state.settings_window);
     if state.status_timer != 0 {
         g_source_remove(state.status_timer);
         state.status_timer = 0;
@@ -451,6 +466,9 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
     }
     if !state.running.start() {
         return;
+    }
+    if let Some(worker) = state.worker.lock().unwrap().take() {
+        let _ = worker.join();
     }
     state.stats.reset();
     let interval = gtk_spin_button_get_value_as_int(state.interval).max(1) as u64;
@@ -535,9 +553,13 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
             }
             running.finish();
         });
-    if spawned.is_err() {
-        state.running.finish();
-        *state.message.lock().unwrap() = crate::i18n::t("Impossibile avviare il thread dei click.");
+    match spawned {
+        Ok(worker) => *state.worker.lock().unwrap() = Some(worker),
+        Err(_) => {
+            state.running.finish();
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Impossibile avviare il thread dei click.");
+        }
     }
 }
 

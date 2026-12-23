@@ -127,23 +127,6 @@ impl Clicker {
         false
     }
 
-    fn click(&mut self, button: u32) -> Result<(), String> {
-        match self {
-            #[cfg(target_os = "linux")]
-            Self::X11(display) => display.click(button),
-            #[cfg(target_os = "linux")]
-            Self::Wayland(session) => session.click([0x110, 0x112, 0x111][(button - 1) as usize]),
-            #[cfg(target_os = "linux")]
-            Self::Hyprland(session) => session.click([0x110, 0x112, 0x111][(button - 1) as usize]),
-            #[cfg(any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
-            Self::X11(display) => display.click(button),
-            #[cfg(target_os = "windows")]
-            Self::Windows(clicker) => clicker.click(button),
-            #[cfg(target_os = "macos")]
-            Self::MacOS(clicker) => clicker.click(button),
-        }
-    }
-
     fn press(&mut self, button: u32) -> Result<(), String> {
         match self {
             #[cfg(target_os = "linux")]
@@ -216,10 +199,6 @@ impl Clicker {
 }
 
 impl InputBackend for Clicker {
-    fn click(&mut self, button: u32) -> Result<(), String> {
-        Clicker::click(self, button)
-    }
-
     fn press(&mut self, button: u32) -> Result<(), String> {
         Clicker::press(self, button)
     }

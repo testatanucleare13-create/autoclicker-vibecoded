@@ -202,10 +202,6 @@ impl Session {
         }
     }
 
-    pub fn click(&mut self, button: u32) -> Result<(), String> {
-        self.press(button)?;
-        self.release(button)
-    }
     pub fn press(&mut self, button: u32) -> Result<(), String> {
         self.pump(false)?;
         if !self.ready {

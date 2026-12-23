@@ -19,6 +19,7 @@ const ES_NUMBER: u32 = 0x2000;
 const CBS_DROPDOWNLIST: u32 = 0x0003;
 const WM_CREATE: u32 = 1;
 const WM_DESTROY: u32 = 2;
+const WM_CLOSE: u32 = 0x0010;
 const WM_COMMAND: u32 = 0x0111;
 const WM_TIMER: u32 = 0x0113;
 const CB_ADDSTRING: u32 = 0x0143;
@@ -81,6 +82,7 @@ struct App {
     running: Arc<RunControl>,
     message: Arc<Mutex<String>>,
     runtime_stats: Arc<RuntimeStats>,
+    worker: Option<thread::JoinHandle<()>>,
 }
 unsafe impl Send for App {}
 static APP: OnceLock<Mutex<Option<App>>> = OnceLock::new();
@@ -110,6 +112,7 @@ unsafe extern "system" {
     ) -> Hwnd;
     fn DefWindowProcW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
     fn ShowWindow(hwnd: Hwnd, cmd: i32) -> i32;
+    fn DestroyWindow(hwnd: Hwnd) -> i32;
     fn EnableWindow(hwnd: Hwnd, enable: i32) -> i32;
     fn UpdateWindow(hwnd: Hwnd) -> i32;
     fn LoadImageW(
@@ -413,6 +416,7 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 running: Arc::new(RunControl::new()),
                 message: Arc::new(Mutex::new("Pronto".into())),
                 runtime_stats: Arc::new(RuntimeStats::default()),
+                worker: None,
             };
             *app().lock().unwrap() = Some(state);
             SetTimer(hwnd, 1, 200, ptr::null());
@@ -460,6 +464,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
             }
+            if let Some(worker) = state.worker.take() {
+                let _ = worker.join();
+            }
             state.runtime_stats.reset();
             *state.message.lock().unwrap() = "Avvio...".into();
             let running = state.running.clone();
@@ -495,12 +502,27 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                     super::record_session(&runtime_stats);
                     running.finish();
                 });
-            if spawned.is_err() {
-                if let Some(state) = app().lock().unwrap().as_mut() {
-                    state.running.finish();
-                    *state.message.lock().unwrap() =
-                        "Impossibile avviare il thread dei click.".into();
+            if let Some(state) = app().lock().unwrap().as_mut() {
+                match spawned {
+                    Ok(worker) => state.worker = Some(worker),
+                    Err(_) => {
+                        state.running.finish();
+                        *state.message.lock().unwrap() =
+                            "Impossibile avviare il thread dei click.".into();
+                    }
                 }
+            }
+            0
+        }
+        WM_CLOSE => {
+            if let Some(state) = app().lock().unwrap().as_mut() {
+                state.running.stop();
+                if let Some(worker) = state.worker.take() {
+                    let _ = worker.join();
+                }
+            }
+            unsafe {
+                DestroyWindow(hwnd);
             }
             0
         }

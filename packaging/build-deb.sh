@@ -27,3 +27,5 @@ Description: Lightweight graphical autoclicker for Linux
 CONTROL
 dpkg-deb --root-owner-group --build "$stage" "$package"
 printf 'Created %s\n' "$package"
+cd "$root/target"
+sudo dpkg -i "./$(basename "$package")"
