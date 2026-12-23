@@ -31,10 +31,7 @@ Obiettivo: consolidare il progetto dopo il big refactoring.
 
 - [x] Eseguire un audit dell'architettura attuale.
 - [x] Verificare la separazione tra GUI e motore.
-- [x] Valutare la separazione di engine.rs in:
-  - timer.rs
-  - scheduler.rs
-  - events.rs
+- [x] Valutare la separazione di engine.rs in timer, scheduler ed eventi: timer, scheduler e statistiche sono stati estratti in moduli autonomi; il coordinatore e i test mantengono un'interfaccia interna compatibile. La gestione eventi resta nello scheduler perché non costituisce ancora una responsabilità separata.
 - [x] Mantenere engine.rs come coordinatore del motore.
 - [x] Verificare le interfacce dei backend; i metodi click ridondanti sono stati rimossi (incluso il backend Windows) e press/release sono l'interfaccia usata dal motore.
 - [x] Migliorare i test indipendenti del motore: test mock coprono sequenze single/double/hold, coordinate fisse e correnti, stop_on_input, errore move/press/release, stop su delay/hold/double-click/intervallo, limiti `max_runtime_ms`, `benchmark_clicks` e reset/percentili di `RuntimeStats`.
