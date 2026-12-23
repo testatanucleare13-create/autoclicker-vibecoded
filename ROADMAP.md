@@ -77,7 +77,7 @@ Obiettivo: differenziare Autoclicker dagli autoclicker tradizionali.
 - [ ] Gestione avanzata dei profili.
 - [ ] Importazione ed esportazione delle macro.
 - [ ] System tray.
-- [ ] Temi chiaro e scuro.
+- [x] Temi chiaro e scuro: la GUI Linux permette di alternare tema chiaro e scuro.
 - [ ] Preset di configurazione.
 - [ ] Benchmark comparativi dei backend.
 
