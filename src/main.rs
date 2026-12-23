@@ -21,10 +21,10 @@
 compile_error!("Sono supportati Linux, Windows, macOS, FreeBSD, OpenBSD e NetBSD.");
 
 mod engine;
-mod i18n;
 #[cfg(target_os = "linux")]
 #[path = "gui/linux.rs"]
 mod gui;
+mod i18n;
 mod platform;
 #[cfg(target_os = "windows")]
 #[path = "gui/windows.rs"]

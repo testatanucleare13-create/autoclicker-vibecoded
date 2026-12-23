@@ -156,9 +156,19 @@ unsafe fn connect(
     let callback: Signal = Some(std::mem::transmute(callback));
     g_signal_connect_data(widget.cast(), c(signal).as_ptr(), callback, data, None, 0);
 }
-unsafe fn connect_notify(widget: *mut GtkWidget, callback: unsafe extern "C" fn(*mut GtkWidget, *mut c_void, *mut c_void)) {
+unsafe fn connect_notify(
+    widget: *mut GtkWidget,
+    callback: unsafe extern "C" fn(*mut GtkWidget, *mut c_void, *mut c_void),
+) {
     let callback: Signal = Some(std::mem::transmute(callback));
-    g_signal_connect_data(widget.cast(), c("notify::selected").as_ptr(), callback, ptr::null_mut(), None, 0);
+    g_signal_connect_data(
+        widget.cast(),
+        c("notify::selected").as_ptr(),
+        callback,
+        ptr::null_mut(),
+        None,
+        0,
+    );
 }
 
 unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
@@ -205,8 +215,27 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_widget_add_css_class(settings_page, c("page").as_ptr());
     let settings_title = label("Impostazioni", "hero");
     gtk_box_append(settings_page, settings_title);
-    let languages = [c("Italiano"), c("English"), c("Français"), c("Deutsch")];
-    let language_items = [languages[0].as_ptr(), languages[1].as_ptr(), languages[2].as_ptr(), languages[3].as_ptr(), ptr::null()];
+    let languages = [
+        c("Italiano"),
+        c("English"),
+        c("Français"),
+        c("Deutsch"),
+        c("Español"),
+        c("Português"),
+        c("Nederlands"),
+        c("Deutsch (Schweiz)"),
+    ];
+    let language_items = [
+        languages[0].as_ptr(),
+        languages[1].as_ptr(),
+        languages[2].as_ptr(),
+        languages[3].as_ptr(),
+        languages[4].as_ptr(),
+        languages[5].as_ptr(),
+        languages[6].as_ptr(),
+        languages[7].as_ptr(),
+        ptr::null(),
+    ];
     let language = gtk_drop_down_new_from_strings(language_items.as_ptr());
     gtk_drop_down_set_selected(language, crate::i18n::language_index() as u32);
     row(settings_page, "Lingua", language);
@@ -351,7 +380,8 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
                 hotkey_status_worker.clone(),
             ) {
                 *hotkey_status_worker.lock().unwrap() =
-                    format!("Hotkey globale non disponibile: {error}");
+                    crate::i18n::t("Hotkey globale non disponibile: {error}")
+                        .replace("{error}", &error);
             }
         });
     connect_close(window, close_main, state.cast());
@@ -467,7 +497,8 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
                 let left = countdown_end
                     .saturating_duration_since(std::time::Instant::now())
                     .as_secs_f32();
-                *message.lock().unwrap() = format!("Partenza tra {:.1} s", left);
+                *message.lock().unwrap() = crate::i18n::t("Partenza tra {seconds} s")
+                    .replace("{seconds}", &format!("{left:.1}"));
                 if !running.wait_for(std::time::Duration::from_millis(100), TimerMode::Balanced) {
                     break;
                 }
@@ -495,7 +526,8 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
             };
             super::record_session(&stats);
             if let Err(err) = result {
-                *message.lock().unwrap() = format!("Errore: {err}");
+                *message.lock().unwrap() =
+                    crate::i18n::t("Errore: {error}").replace("{error}", &err.to_string());
             } else if running.is_running() {
                 *message.lock().unwrap() = "Completato".into();
             } else {
@@ -505,7 +537,7 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
         });
     if spawned.is_err() {
         state.running.finish();
-        *state.message.lock().unwrap() = "Impossibile avviare il thread dei click.".into();
+        *state.message.lock().unwrap() = crate::i18n::t("Impossibile avviare il thread dei click.");
     }
 }
 
@@ -546,8 +578,8 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
         stop_on_input: gtk_check_button_get_active(state.stop_on_input) != 0,
     };
     *state.message.lock().unwrap() = match super::save_profile(opts, &path) {
-        Ok(()) => format!("Profilo salvato: {path}"),
-        Err(e) => format!("Errore profilo: {e}"),
+        Ok(()) => crate::i18n::t("Profilo salvato: {path}").replace("{path}", &path),
+        Err(e) => crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string()),
     };
 }
 
@@ -615,9 +647,13 @@ unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
             gtk_spin_button_set_value(state.delay, opts.delay_ms as f64);
             gtk_spin_button_set_value(state.max_runtime, opts.max_runtime_ms as f64);
             gtk_check_button_set_active(state.stop_on_input, opts.stop_on_input as c_int);
-            *state.message.lock().unwrap() = format!("Profilo caricato: {path}");
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Profilo caricato: {path}").replace("{path}", &path);
         }
-        Err(e) => *state.message.lock().unwrap() = format!("Errore profilo: {e}"),
+        Err(e) => {
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string())
+        }
     }
 }
 
@@ -634,9 +670,13 @@ unsafe extern "C" fn duplicate_profile_button(_: *mut GtkWidget, data: *mut c_vo
     match std::fs::copy(&path, &target) {
         Ok(_) => {
             gtk_editable_set_text(state.profile_path, c(&target).as_ptr());
-            *state.message.lock().unwrap() = format!("Profilo duplicato: {target}");
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Profilo duplicato: {path}").replace("{path}", &target);
         }
-        Err(e) => *state.message.lock().unwrap() = format!("Duplica profilo: {e}"),
+        Err(e) => {
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string())
+        }
     }
 }
 
@@ -645,7 +685,8 @@ unsafe extern "C" fn history_button(_: *mut GtkWidget, data: *mut c_void) {
     let content = match super::read_history() {
         Ok(rows) if rows.is_empty() => "Nessuna sessione registrata".into(),
         Ok(rows) => rows.into_iter().rev().collect::<Vec<_>>().join("\n"),
-        Err(e) => format!("Errore nel leggere la cronologia: {e}"),
+        Err(e) => crate::i18n::t("Errore nel leggere la cronologia: {error}")
+            .replace("{error}", &e.to_string()),
     };
     let window = gtk_application_window_new(state.app);
     gtk_window_set_title(window, c("Cronologia sessioni").as_ptr());
