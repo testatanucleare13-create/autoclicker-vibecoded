@@ -320,6 +320,8 @@ fn translate_en(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "The maximum interval must be at least the minimum interval."
         }
+        "Rileva coordinate (3 s)" => "Pick coordinates (3 s)",
+        "Anteprima" => "Preview",
         _ => return None,
     })
 }
@@ -400,6 +402,8 @@ fn translate_fr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "L’intervalle maximal doit être supérieur ou égal à l’intervalle minimal."
         }
+        "Rileva coordinate (3 s)" => "Capturer les coordonnées (3 s)",
+        "Anteprima" => "Aperçu",
         _ => return None,
     })
 }
@@ -482,6 +486,8 @@ fn translate_de(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Das maximale Intervall muss mindestens so groß wie das minimale Intervall sein."
         }
+        "Rileva coordinate (3 s)" => "Koordinaten erfassen (3 s)",
+        "Anteprima" => "Vorschau",
         _ => return None,
     })
 }
@@ -562,6 +568,8 @@ fn translate_es(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "El intervalo máximo debe ser igual o superior al intervalo mínimo."
         }
+        "Rileva coordinate (3 s)" => "Capturar coordenadas (3 s)",
+        "Anteprima" => "Vista previa",
         _ => return None,
     })
 }
@@ -644,6 +652,8 @@ fn translate_pt(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "O intervalo máximo deve ser igual ou superior ao intervalo mínimo."
         }
+        "Rileva coordinate (3 s)" => "Capturar coordenadas (3 s)",
+        "Anteprima" => "Pré-visualizar",
         _ => return None,
     })
 }
@@ -724,6 +734,8 @@ fn translate_nl(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Het maximale interval moet minstens gelijk zijn aan het minimale interval."
         }
+        "Rileva coordinate (3 s)" => "Coördinaten vastleggen (3 s)",
+        "Anteprima" => "Voorbeeld",
         _ => return None,
     })
 }
@@ -804,6 +816,8 @@ fn translate_pl(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksymalny interwał musi być równy lub większy od minimalnego."
         }
+        "Rileva coordinate (3 s)" => "Pobierz współrzędne (3 s)",
+        "Anteprima" => "Podgląd",
         _ => return None,
     })
 }
@@ -884,6 +898,8 @@ fn translate_ro(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Intervalul maxim trebuie să fie egal sau mai mare decât intervalul minim."
         }
+        "Rileva coordinate (3 s)" => "Captează coordonatele (3 s)",
+        "Anteprima" => "Previzualizare",
         _ => return None,
     })
 }
@@ -964,6 +980,8 @@ fn translate_cs(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maximální interval musí být stejný nebo větší než minimální."
         }
+        "Rileva coordinate (3 s)" => "Zachytit souřadnice (3 s)",
+        "Anteprima" => "Náhled",
         _ => return None,
     })
 }
@@ -1044,6 +1062,8 @@ fn translate_sk(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maximálny interval musí byť rovnaký alebo väčší ako minimálny."
         }
+        "Rileva coordinate (3 s)" => "Zachytiť súradnice (3 s)",
+        "Anteprima" => "Náhľad",
         _ => return None,
     })
 }
@@ -1128,6 +1148,8 @@ fn translate_hu(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "A maximális időköznek nagyobbnak vagy egyenlőnek kell lennie a minimálisnál."
         }
+        "Rileva coordinate (3 s)" => "Koordináták rögzítése (3 mp)",
+        "Anteprima" => "Előnézet",
         _ => return None,
     })
 }
@@ -1210,6 +1232,8 @@ fn translate_sv(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Det maximala intervallet måste vara minst lika stort som det minimala."
         }
+        "Rileva coordinate (3 s)" => "Hämta koordinater (3 s)",
+        "Anteprima" => "Förhandsvisning",
         _ => return None,
     })
 }
@@ -1290,6 +1314,8 @@ fn translate_no(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimalt intervall må være minst like stort som minimalt intervall."
         }
+        "Rileva coordinate (3 s)" => "Hent koordinater (3 s)",
+        "Anteprima" => "Forhåndsvisning",
         _ => return None,
     })
 }
@@ -1370,6 +1396,8 @@ fn translate_da(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimumintervallet skal være mindst lige så stort som minimumsintervallet."
         }
+        "Rileva coordinate (3 s)" => "Hent koordinater (3 s)",
+        "Anteprima" => "Forhåndsvisning",
         _ => return None,
     })
 }
@@ -1452,6 +1480,8 @@ fn translate_fi(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Enimmäisvälin on oltava vähintään yhtä suuri kuin vähimmäisvälin."
         }
+        "Rileva coordinate (3 s)" => "Poimi koordinaatit (3 s)",
+        "Anteprima" => "Esikatselu",
         _ => return None,
     })
 }
@@ -1532,6 +1562,8 @@ fn translate_ca(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "L’interval màxim ha de ser igual o superior a l’interval mínim."
         }
+        "Rileva coordinate (3 s)" => "Captura coordenades (3 s)",
+        "Anteprima" => "Previsualització",
         _ => return None,
     })
 }
@@ -1612,6 +1644,8 @@ fn translate_hr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimalni interval mora biti jednak ili veći od minimalnog."
         }
+        "Rileva coordinate (3 s)" => "Uhvati koordinate (3 s)",
+        "Anteprima" => "Pregled",
         _ => return None,
     })
 }
@@ -1690,6 +1724,8 @@ fn translate_tr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimum aralık minimum aralığa eşit veya daha büyük olmalıdır."
         }
+        "Rileva coordinate (3 s)" => "Koordinatları yakala (3 sn)",
+        "Anteprima" => "Önizleme",
         _ => return None,
     })
 }
@@ -1770,6 +1806,8 @@ fn translate_el(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Το μέγιστο διάστημα πρέπει να είναι ίσο ή μεγαλύτερο από το ελάχιστο."
         }
+        "Rileva coordinate (3 s)" => "Λήψη συντεταγμένων (3 δ)",
+        "Anteprima" => "Προεπισκόπηση",
         _ => return None,
     })
 }
@@ -1850,6 +1888,8 @@ fn translate_ru(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максимальный интервал должен быть не меньше минимального."
         }
+        "Rileva coordinate (3 s)" => "Захватить координаты (3 с)",
+        "Anteprima" => "Предпросмотр",
         _ => return None,
     })
 }
@@ -1930,6 +1970,8 @@ fn translate_uk(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максимальний інтервал має бути не меншим за мінімальний."
         }
+        "Rileva coordinate (3 s)" => "Захопити координати (3 с)",
+        "Anteprima" => "Перегляд",
         _ => return None,
     })
 }
@@ -2010,6 +2052,8 @@ fn translate_bg(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максималният интервал трябва да е равен или по-голям от минималния."
         }
+        "Rileva coordinate (3 s)" => "Улови координати (3 с)",
+        "Anteprima" => "Преглед",
         _ => return None,
     })
 }
@@ -2090,6 +2134,8 @@ fn translate_ja(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大間隔は最小間隔以上である必要があります。"
         }
+        "Rileva coordinate (3 s)" => "座標を取得 (3秒)",
+        "Anteprima" => "プレビュー",
         _ => return None,
     })
 }
@@ -2168,6 +2214,8 @@ fn translate_ko(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "최대 간격은 최소 간격보다 크거나 같아야 합니다."
         }
+        "Rileva coordinate (3 s)" => "좌표 가져오기 (3초)",
+        "Anteprima" => "미리보기",
         _ => return None,
     })
 }
@@ -2246,6 +2294,8 @@ fn translate_zh_cn(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大间隔必须大于或等于最小间隔。"
         }
+        "Rileva coordinate (3 s)" => "拾取坐标 (3秒)",
+        "Anteprima" => "预览",
         _ => return None,
     })
 }
@@ -2324,6 +2374,8 @@ fn translate_zh_tw(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大間隔必須大於或等於最小間隔。"
         }
+        "Rileva coordinate (3 s)" => "擷取座標 (3秒)",
+        "Anteprima" => "預覽",
         _ => return None,
     })
 }
@@ -2363,7 +2415,7 @@ mod tests {
         Language::TraditionalChinese,
     ];
 
-    const UI_KEYS: [&str; 66] = [
+    const UI_KEYS: [&str; 68] = [
         "Impostazioni · AutoClick",
         "Controllo semplice, click precisi.",
         "Pronto",
@@ -2430,6 +2482,8 @@ mod tests {
         "Inserisci un intervallo valido (minimo 1 ms).",
         "Avvio...",
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        "Rileva coordinate (3 s)",
+        "Anteprima",
     ];
 
     #[test]

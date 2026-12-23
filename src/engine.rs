@@ -6,7 +6,7 @@ mod timer;
 use events::press_and_release;
 pub(crate) use events::{InputBackend, RuntimeStats, benchmark_clicks};
 pub(crate) use scheduler::run;
-pub(crate) use timer::{RunControl, TimerBenchmark, TimerMode, benchmark_timer};
+pub(crate) use timer::{EngineState, RunControl, TimerBenchmark, TimerMode, benchmark_timer};
 
 #[cfg(test)]
 mod tests {
@@ -154,6 +154,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
 
@@ -186,6 +187,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: vec![
                 MacroStep::Click {
                     count: 2,
@@ -229,6 +231,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
         run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
@@ -258,6 +261,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 40,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
         let started = Instant::now();
@@ -288,6 +292,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 20,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
         let started = Instant::now();
@@ -319,6 +324,7 @@ mod tests {
             delay_ms: 1,
             max_runtime_ms: u64::MAX,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
         let result = run(options, &control, &stats, &mut backend, Instant::now());
@@ -352,6 +358,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
         assert_eq!(
@@ -410,6 +417,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         }
     }
@@ -485,6 +493,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            points: Vec::new(),
             macro_steps: Vec::new(),
         };
         run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
@@ -649,6 +658,29 @@ mod tests {
         assert_eq!(backend.moves, vec![(123, 456), (123, 456)]);
         assert_eq!(backend.buttons_pressed, vec![1, 1]);
         assert_eq!(backend.buttons_released, vec![1, 1]);
+    }
+
+    #[test]
+    fn multiple_fixed_points_cycle_in_order_for_each_operation() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = RecordingBackend::new();
+        let options = Options {
+            count: 5,
+            points: vec![
+                crate::ClickPoint { x: 10, y: 20 },
+                crate::ClickPoint { x: 30, y: 40 },
+            ],
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!(
+            backend.moves,
+            vec![(10, 20), (30, 40), (10, 20), (30, 40), (10, 20)]
+        );
+        assert_eq!(backend.buttons_pressed.len(), 5);
     }
 
     #[test]

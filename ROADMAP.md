@@ -52,10 +52,10 @@ Motore stabile, testabile indipendentemente dalla GUI e con gestione sicura degl
 
 Obiettivo: migliorare sensibilmente l'esperienza utente.
 
-- [ ] Selettore visivo delle coordinate del mouse.
-- [ ] Anteprima delle coordinate selezionate.
-- [ ] Gestione di più punti di click.
-- [ ] Sequenze di click personalizzabili.
+- [~] Selettore visivo delle coordinate del mouse: aggiunti lettura posizione cursore multipiattaforma (`XQueryPointer` su X11/XWayland, `GetCursorPos` su Windows) e cattura assistita con conto alla rovescia (3 s) in GTK4 e Win32; restano da verificare le GUI a runtime su Linux e Windows.
+- [~] Anteprima delle coordinate selezionate: aggiunti etichetta live delle coordinate selezionate e pulsante `Anteprima` con spostamento cursore (`move_cursor_preview`) su Linux (GTK4) e Windows (Win32); restano da verificare le GUI a runtime su Linux e Windows.
+- [x] Gestione di più punti di click: punti ordinati configurabili da CLI, profilo e GUI Linux/Windows; il motore cicla i punti per operazione.
+- [~] Sequenze di click personalizzabili: passi click/pause configurabili da CLI/profili, editor con aggiunta/rimozione passi su Linux e campo testuale su Windows; resta la modifica e il riordino dei passi.
 - [~] Macro CLI e profili: passi click con intervalli distinti e pause, ripetibili con `count`; resta da aggiungere l'editor nella GUI.
 - [~] Hotkey personalizzabili: Linux accetta `AUTOCLICKER_HOTKEY` per il trigger preferito; la configurazione GUI e il supporto Windows restano da aggiungere.
 - [~] Miglioramento del sistema di profili: validazione dei valori e scrittura tramite file temporaneo; restano da completare gestione versioni, importazione/esportazione robusta e UX GUI.

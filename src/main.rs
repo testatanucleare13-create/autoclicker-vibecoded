@@ -29,7 +29,7 @@ mod platform;
 #[cfg(target_os = "windows")]
 #[path = "gui/windows.rs"]
 mod win_gui;
-use engine::{RunControl, RuntimeStats, TimerBenchmark, TimerMode};
+use engine::{EngineState, RunControl, RuntimeStats, TimerBenchmark, TimerMode};
 
 #[derive(Clone)]
 struct Options {
@@ -47,7 +47,49 @@ struct Options {
     delay_ms: u64,
     max_runtime_ms: u64,
     stop_on_input: bool,
+    points: Vec<ClickPoint>,
     macro_steps: Vec<MacroStep>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ClickPoint {
+    x: i32,
+    y: i32,
+}
+
+fn parse_points(value: &str) -> Result<Vec<ClickPoint>, String> {
+    if value.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    value
+        .split(';')
+        .map(|pair| {
+            let (x, y) = pair
+                .trim()
+                .split_once(',')
+                .ok_or_else(|| "punto non valido: usa X,Y;X,Y".to_string())?;
+            let point = ClickPoint {
+                x: x.trim()
+                    .parse()
+                    .map_err(|_| "coordinata X non valida".to_string())?,
+                y: y.trim()
+                    .parse()
+                    .map_err(|_| "coordinata Y non valida".to_string())?,
+            };
+            if point.x < 0 || point.y < 0 {
+                return Err("le coordinate dei punti devono essere >= 0".into());
+            }
+            Ok(point)
+        })
+        .collect()
+}
+
+fn format_points(points: &[ClickPoint]) -> String {
+    points
+        .iter()
+        .map(|point| format!("{},{}", point.x, point.y))
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -173,6 +215,7 @@ fn usage() {
          --benchmark-timer N campioni timer senza inviare click (N > 0)\n\
          --benchmark-clicks N invia N click reali il più rapidamente possibile\n\
          --position P     current o fixed (default: current)\n\
+         --points LIST    coordinate successive X,Y;X,Y (attiva posizione fissa)\n\
          --x N --y N      coordinate assolute per position=fixed\n\
          --hold-ms N      durata della pressione (default: 500)\n\
          --interval-max-ms N intervallo casuale massimo (default: uguale al minimo)\n\
@@ -287,8 +330,17 @@ fn load_profile(opts: &mut Options, path: &str) -> Result<(), String> {
                     .map_err(|_| "stop_on_input profilo non valido".to_string())?
             }
             "macro" => opts.macro_steps = parse_macro(value)?,
+            "points" => {
+                opts.points = parse_points(value)?;
+                if !opts.points.is_empty() {
+                    opts.position = ClickPosition::Fixed;
+                }
+            }
             _ => {}
         }
+    }
+    if !opts.points.is_empty() {
+        opts.position = ClickPosition::Fixed;
     }
     validate_options(opts)
 }
@@ -305,6 +357,9 @@ fn validate_options(opts: &Options) -> Result<(), String> {
     }
     if matches!(opts.position, ClickPosition::Fixed) && (opts.x < 0 || opts.y < 0) {
         return Err("le coordinate fisse devono essere >= 0".into());
+    }
+    if opts.points.iter().any(|point| point.x < 0 || point.y < 0) {
+        return Err("le coordinate dei punti devono essere >= 0".into());
     }
     Ok(())
 }
@@ -334,7 +389,7 @@ fn save_profile(opts: &Options, path: &str) -> Result<(), String> {
     };
     let data = if path.to_ascii_lowercase().ends_with(".toml") {
         format!(
-            "interval_ms = {}\ninterval_max_ms = {}\ncount = {}\nbutton = \"{button}\"\nbackend = \"{backend}\"\nmode = \"{mode}\"\ntimer_mode = \"{}\"\nposition = \"{position}\"\nx = {}\ny = {}\nhold_ms = {}\ndelay_ms = {}\nmax_runtime_ms = {}\nstop_on_input = {}\nmacro = \"{}\"\n",
+            "interval_ms = {}\ninterval_max_ms = {}\ncount = {}\nbutton = \"{button}\"\nbackend = \"{backend}\"\nmode = \"{mode}\"\ntimer_mode = \"{}\"\nposition = \"{position}\"\nx = {}\ny = {}\nhold_ms = {}\ndelay_ms = {}\nmax_runtime_ms = {}\nstop_on_input = {}\nmacro = \"{}\"\npoints = \"{}\"\n",
             opts.interval_ms,
             opts.interval_max_ms,
             opts.count,
@@ -349,11 +404,12 @@ fn save_profile(opts: &Options, path: &str) -> Result<(), String> {
             opts.delay_ms,
             opts.max_runtime_ms,
             opts.stop_on_input,
-            format_macro(&opts.macro_steps)
+            format_macro(&opts.macro_steps),
+            format_points(&opts.points)
         )
     } else {
         format!(
-            "{{\n  \"interval_ms\": {},\n  \"interval_max_ms\": {},\n  \"count\": {},\n  \"button\": \"{button}\",\n  \"backend\": \"{backend}\",\n  \"mode\": \"{mode}\",\n  \"timer_mode\": \"{}\",\n  \"position\": \"{position}\",\n  \"x\": {},\n  \"y\": {},\n  \"hold_ms\": {},\n  \"delay_ms\": {},\n  \"max_runtime_ms\": {},\n  \"stop_on_input\": {},\n  \"macro\": \"{}\"\n}}\n",
+            "{{\n  \"interval_ms\": {},\n  \"interval_max_ms\": {},\n  \"count\": {},\n  \"button\": \"{button}\",\n  \"backend\": \"{backend}\",\n  \"mode\": \"{mode}\",\n  \"timer_mode\": \"{}\",\n  \"position\": \"{position}\",\n  \"x\": {},\n  \"y\": {},\n  \"hold_ms\": {},\n  \"delay_ms\": {},\n  \"max_runtime_ms\": {},\n  \"stop_on_input\": {},\n  \"macro\": \"{}\",\n  \"points\": \"{}\"\n}}\n",
             opts.interval_ms,
             opts.interval_max_ms,
             opts.count,
@@ -368,7 +424,8 @@ fn save_profile(opts: &Options, path: &str) -> Result<(), String> {
             opts.delay_ms,
             opts.max_runtime_ms,
             opts.stop_on_input,
-            format_macro(&opts.macro_steps)
+            format_macro(&opts.macro_steps),
+            format_points(&opts.points)
         )
     };
     let destination = std::path::Path::new(path);
@@ -414,6 +471,7 @@ fn parse_options_from(
         delay_ms: 0,
         max_runtime_ms: 0,
         stop_on_input: false,
+        points: Vec::new(),
         macro_steps: Vec::new(),
     };
     let mut export_path = None;
@@ -523,6 +581,12 @@ fn parse_options_from(
                     _ => return Err("posizione non valida: usa current o fixed".into()),
                 };
             }
+            "--points" => {
+                opts.points = parse_points(&value("--points", &mut args)?)?;
+                if !opts.points.is_empty() {
+                    opts.position = ClickPosition::Fixed;
+                }
+            }
             "--x" => {
                 opts.x = value("--x", &mut args)?
                     .parse()
@@ -548,6 +612,9 @@ fn parse_options_from(
     }
     if opts.interval_max_ms < opts.interval_ms {
         opts.interval_max_ms = opts.interval_ms;
+    }
+    if !opts.points.is_empty() {
+        opts.position = ClickPosition::Fixed;
     }
     if opts.position as u8 == ClickPosition::Fixed as u8 && (opts.x < 0 || opts.y < 0) {
         return Err("le coordinate fisse devono essere >= 0".into());
@@ -874,6 +941,18 @@ mod profile_tests {
     }
 
     #[test]
+    fn points_cli_parses_order_and_activates_fixed_position() {
+        let (options, _, _) = parse(&["--points", "10,20;30,40"]).unwrap().unwrap();
+        assert!(matches!(options.position, ClickPosition::Fixed));
+        assert_eq!(
+            options.points,
+            vec![ClickPoint { x: 10, y: 20 }, ClickPoint { x: 30, y: 40 }]
+        );
+        assert!(parse(&["--points", "10,20;bad"]).is_err());
+        assert!(parse(&["--points", "-1,20"]).is_err());
+    }
+
+    #[test]
     fn macro_cli_parses_click_intervals_and_pauses() {
         let (options, _, _) = parse(&["--macro", "click:3@20-40,pause:500,click:2@10"])
             .unwrap()
@@ -930,6 +1009,7 @@ mod profile_tests {
             delay_ms: 1_200,
             max_runtime_ms: 9_000,
             stop_on_input: true,
+            points: vec![ClickPoint { x: 10, y: 20 }, ClickPoint { x: 30, y: 40 }],
             macro_steps: vec![
                 MacroStep::Click {
                     count: 3,
@@ -955,6 +1035,10 @@ mod profile_tests {
         assert_eq!(actual.delay_ms, 1_200);
         assert_eq!(actual.max_runtime_ms, 9_000);
         assert!(actual.stop_on_input);
+        assert_eq!(
+            actual.points,
+            [ClickPoint { x: 10, y: 20 }, ClickPoint { x: 30, y: 40 }]
+        );
         assert_eq!(
             actual.macro_steps,
             [
@@ -988,6 +1072,7 @@ mod profile_tests {
                 delay_ms: 0,
                 max_runtime_ms: 0,
                 stop_on_input: false,
+                points: Vec::new(),
                 macro_steps: Vec::new(),
             };
             load_profile(&mut loaded, path.to_str().unwrap()).unwrap();

@@ -32,6 +32,7 @@ pub(crate) fn run<B: InputBackend>(
     if opts.delay_ms > 0 && !running.wait_until(delay_end, TimerMode::Balanced) {
         return Ok(());
     }
+    running.mark_running();
     let runtime_end = if opts.max_runtime_ms != 0 {
         let total_ms = opts
             .delay_ms
@@ -68,6 +69,7 @@ pub(crate) fn run<B: InputBackend>(
     }
     let mut deadline = Instant::now();
     let mut sent = 0u64;
+    let mut point_cursor = 0usize;
 
     while running.is_running()
         && (opts.count == 0 || sent < opts.count)
@@ -86,10 +88,6 @@ pub(crate) fn run<B: InputBackend>(
         if opts.stop_on_input && clicker.physical_input_active() {
             break;
         }
-        if matches!(opts.position, ClickPosition::Fixed) {
-            timed_event(stats, || clicker.move_to(opts.x, opts.y))?;
-        }
-
         if !opts.macro_steps.is_empty() {
             let mut completed = true;
             'macro_steps: for step in &opts.macro_steps {
@@ -111,6 +109,13 @@ pub(crate) fn run<B: InputBackend>(
                         interval_max_ms,
                     } => {
                         for click_index in 0..count {
+                            if !running.is_running()
+                                || runtime_end.is_some_and(|end| Instant::now() >= end)
+                            {
+                                completed = false;
+                                break 'macro_steps;
+                            }
+                            move_to_next_point(&opts, &mut point_cursor, stats, clicker)?;
                             if !running.is_running()
                                 || runtime_end.is_some_and(|end| Instant::now() >= end)
                             {
@@ -143,6 +148,10 @@ pub(crate) fn run<B: InputBackend>(
                 break;
             }
         } else {
+            move_to_next_point(&opts, &mut point_cursor, stats, clicker)?;
+            if !running.is_running() || runtime_end.is_some_and(|end| Instant::now() >= end) {
+                break;
+            }
             if !send_mode_click(&opts, running, stats, clicker, runtime_end)? {
                 break;
             }
@@ -166,6 +175,25 @@ pub(crate) fn run<B: InputBackend>(
         }
     }
     Ok(())
+}
+
+fn move_to_next_point<B: InputBackend>(
+    opts: &Options,
+    cursor: &mut usize,
+    stats: &RuntimeStats,
+    clicker: &mut B,
+) -> Result<(), String> {
+    if !matches!(opts.position, ClickPosition::Fixed) {
+        return Ok(());
+    }
+    let (x, y) = if opts.points.is_empty() {
+        (opts.x, opts.y)
+    } else {
+        let point = opts.points[*cursor % opts.points.len()];
+        *cursor = cursor.wrapping_add(1);
+        (point.x, point.y)
+    };
+    timed_event(stats, || clicker.move_to(x, y))
 }
 
 fn send_mode_click<B: InputBackend>(

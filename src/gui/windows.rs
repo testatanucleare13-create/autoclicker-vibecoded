@@ -36,6 +36,9 @@ const ID_X: usize = 106;
 const ID_Y: usize = 107;
 const ID_HOLD: usize = 108;
 const ID_LANGUAGE: usize = 109;
+const ID_MACRO: usize = 111;
+const ID_PICK: usize = 112;
+const ID_PREVIEW: usize = 113;
 const TIMER_ID: usize = 1;
 const IMAGE_ICON: u32 = 1;
 const LR_LOADFROMFILE: u32 = 0x0010;
@@ -77,8 +80,12 @@ struct App {
     position: Hwnd,
     x: Hwnd,
     y: Hwnd,
+    points: Hwnd,
+    macro_sequence: Hwnd,
     hold: Hwnd,
     status: Hwnd,
+    coord_preview: Hwnd,
+    pick_deadline: Option<std::time::Instant>,
     stats: Hwnd,
     start: Hwnd,
     running: Arc<RunControl>,
@@ -382,14 +389,62 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 ID_HOLD,
                 instance,
             );
-            let status = control(hwnd, "STATIC", "Pronto", 0, 30, 430, 410, 42, 9, instance);
+            control(
+                hwnd,
+                "STATIC",
+                "Punti X,Y separati da ;",
+                0,
+                30,
+                422,
+                210,
+                24,
+                11,
+                instance,
+            );
+            let points = control(
+                hwnd,
+                "EDIT",
+                "",
+                WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP,
+                270,
+                416,
+                170,
+                28,
+                110,
+                instance,
+            );
+            control(
+                hwnd,
+                "STATIC",
+                "Macro click/pause",
+                0,
+                30,
+                460,
+                210,
+                24,
+                12,
+                instance,
+            );
+            let macro_sequence = control(
+                hwnd,
+                "EDIT",
+                "",
+                WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP,
+                270,
+                454,
+                170,
+                28,
+                ID_MACRO,
+                instance,
+            );
+            let status = control(hwnd, "STATIC", "Pronto", 0, 30, 500, 410, 42, 9, instance);
             let stats = control(
                 hwnd,
                 "STATIC",
                 "Click: 0  |  Tempo: 00:00  |  Media: 0.0/s  |  Backend: -",
                 0,
                 30,
-                455,
+                525,
                 410,
                 24,
                 10,
@@ -401,10 +456,46 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 "Avvia autoclicker",
                 WS_TABSTOP,
                 30,
-                485,
+                555,
                 410,
                 42,
                 ID_START,
+                instance,
+            );
+            control(
+                hwnd,
+                "BUTTON",
+                "Rileva coordinate (3 s)",
+                WS_TABSTOP,
+                30,
+                605,
+                235,
+                30,
+                ID_PICK,
+                instance,
+            );
+            control(
+                hwnd,
+                "BUTTON",
+                "Anteprima",
+                WS_TABSTOP,
+                275,
+                605,
+                165,
+                30,
+                ID_PREVIEW,
+                instance,
+            );
+            let coord_preview = control(
+                hwnd,
+                "STATIC",
+                "Coordinate: cursore attuale",
+                0,
+                30,
+                640,
+                410,
+                24,
+                13,
                 instance,
             );
             let state = App {
@@ -416,8 +507,12 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 position,
                 x,
                 y,
+                points,
+                macro_sequence,
                 hold,
                 status,
+                coord_preview,
+                pick_deadline: None,
                 stats,
                 start,
                 running: Arc::new(RunControl::new()),
@@ -434,6 +529,37 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             if index >= 0 {
                 stop_and_join_worker();
                 crate::i18n::restart_for_language(index as usize);
+            }
+            0
+        }
+        WM_COMMAND if (wp & 0xffff) == ID_PICK => {
+            if let Some(state) = app().lock().unwrap().as_mut() {
+                if state.pick_deadline.is_some() {
+                    state.pick_deadline = None;
+                    *state.message.lock().unwrap() = "Rilevamento annullato".into();
+                } else {
+                    state.pick_deadline =
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+                    *state.message.lock().unwrap() =
+                        "Sposta il cursore sul punto desiderato (3 s)...".into();
+                }
+            }
+            0
+        }
+        WM_COMMAND if (wp & 0xffff) == ID_PREVIEW => {
+            if let Some(state) = app().lock().unwrap().as_ref() {
+                let x = read_number(state.x).min(i32::MAX as u64) as i32;
+                let y = read_number(state.y).min(i32::MAX as u64) as i32;
+                match crate::platform::move_cursor_preview(Backend::Windows, x, y) {
+                    Ok(()) => {
+                        *state.message.lock().unwrap() =
+                            format!("Anteprima spostata su X={x}, Y={y}");
+                    }
+                    Err(err) => {
+                        *state.message.lock().unwrap() =
+                            crate::i18n::t("Errore: {error}").replace("{error}", &err);
+                    }
+                }
             }
             0
         }
@@ -468,6 +594,25 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             let x = read_number(state.x).min(i32::MAX as u64) as i32;
             let y = read_number(state.y).min(i32::MAX as u64) as i32;
             let hold_ms = read_number(state.hold).max(1);
+            let points = match super::parse_points(&read_text(state.points)) {
+                Ok(points) => points,
+                Err(error) => {
+                    *state.message.lock().unwrap() = format!("Punti non validi: {error}");
+                    return 0;
+                }
+            };
+            let position = if points.is_empty() {
+                position
+            } else {
+                ClickPosition::Fixed
+            };
+            let macro_steps = match super::parse_macro(&read_text(state.macro_sequence)) {
+                Ok(steps) => steps,
+                Err(error) => {
+                    *state.message.lock().unwrap() = format!("Macro non valida: {error}");
+                    return 0;
+                }
+            };
             if !state.running.start() {
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
@@ -497,11 +642,12 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                         position,
                         x,
                         y,
+                        points,
                         hold_ms,
                         delay_ms: 0,
                         max_runtime_ms: 0,
                         stop_on_input: false,
-                        macro_steps: Vec::new(),
+                        macro_steps,
                     };
                     match super::run_worker_with_stats(opts, &worker_running, &runtime_stats) {
                         Ok(()) if worker_running.is_running() => {
@@ -544,7 +690,60 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             0
         }
         WM_TIMER => {
-            if let Some(state) = app().lock().unwrap().as_ref() {
+            if let Some(state) = app().lock().unwrap().as_mut() {
+                if let Some(end) = state.pick_deadline {
+                    let now = std::time::Instant::now();
+                    if now < end {
+                        let secs = end.saturating_duration_since(now).as_secs_f32();
+                        let text = match crate::platform::current_cursor_position() {
+                            Ok((cx, cy)) => format!("Rilevamento... ({cx}, {cy}) | {secs:.1} s"),
+                            Err(err) => {
+                                state.pick_deadline = None;
+                                *state.message.lock().unwrap() =
+                                    crate::i18n::t("Errore: {error}").replace("{error}", &err);
+                                format!("Errore: {err}")
+                            }
+                        };
+                        let wide_preview: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+                        SetWindowTextW(state.coord_preview, wide_preview.as_ptr());
+                    } else {
+                        state.pick_deadline = None;
+                        match crate::platform::current_cursor_position() {
+                            Ok((cx, cy)) => {
+                                let cx = cx.max(0);
+                                let cy = cy.max(0);
+                                let wx: Vec<u16> =
+                                    cx.to_string().encode_utf16().chain(Some(0)).collect();
+                                let wy: Vec<u16> =
+                                    cy.to_string().encode_utf16().chain(Some(0)).collect();
+                                SetWindowTextW(state.x, wx.as_ptr());
+                                SetWindowTextW(state.y, wy.as_ptr());
+                                SendMessageW(state.position, CB_SETCURSEL, 1, 0);
+                                let msg = format!("Coordinate catturate: X={cx}, Y={cy}");
+                                *state.message.lock().unwrap() = msg.clone();
+                                let wide_preview: Vec<u16> =
+                                    msg.encode_utf16().chain(Some(0)).collect();
+                                SetWindowTextW(state.coord_preview, wide_preview.as_ptr());
+                            }
+                            Err(err) => {
+                                *state.message.lock().unwrap() =
+                                    crate::i18n::t("Errore: {error}").replace("{error}", &err);
+                            }
+                        }
+                    }
+                } else {
+                    let preview = if SendMessageW(state.position, CB_GETCURSEL, 0, 0) == 1 {
+                        format!(
+                            "Anteprima coordinate: X={}, Y={}",
+                            read_number(state.x),
+                            read_number(state.y)
+                        )
+                    } else {
+                        "Coordinate: cursore attuale".to_string()
+                    };
+                    let wide_preview: Vec<u16> = preview.encode_utf16().chain(Some(0)).collect();
+                    SetWindowTextW(state.coord_preview, wide_preview.as_ptr());
+                }
                 let status = state.message.lock().unwrap().clone();
                 SetWindowTextW(state.status, wide(&status).as_ptr());
                 let clicks = state.runtime_stats.clicks.load(Ordering::Relaxed);
@@ -589,12 +788,13 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
         _ => DefWindowProcW(hwnd, msg, wp, lp),
     }
 }
-unsafe fn read_number(hwnd: Hwnd) -> u64 {
-    let mut buffer = [0u16; 64];
+unsafe fn read_text(hwnd: Hwnd) -> String {
+    let mut buffer = [0u16; 512];
     let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
     String::from_utf16_lossy(&buffer[..len.max(0) as usize])
-        .parse()
-        .unwrap_or(0)
+}
+unsafe fn read_number(hwnd: Hwnd) -> u64 {
+    read_text(hwnd).trim().parse().unwrap_or(0)
 }
 
 pub fn launch() {
@@ -641,7 +841,7 @@ pub fn launch() {
             100,
             100,
             510,
-            600,
+            725,
             ptr::null_mut(),
             ptr::null_mut(),
             instance,
