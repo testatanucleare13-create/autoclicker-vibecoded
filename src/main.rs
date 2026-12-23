@@ -264,6 +264,12 @@ fn save_profile(opts: Options, path: &str) -> Result<(), String> {
 }
 
 fn parse_options() -> Result<Option<(Options, bool, Option<BenchmarkMode>)>, String> {
+    parse_options_from(std::env::args().skip(1))
+}
+
+fn parse_options_from(
+    mut args: impl Iterator<Item = String>,
+) -> Result<Option<(Options, bool, Option<BenchmarkMode>)>, String> {
     let mut opts = Options {
         interval_ms: 10,
         interval_max_ms: 10,
@@ -280,12 +286,11 @@ fn parse_options() -> Result<Option<(Options, bool, Option<BenchmarkMode>)>, Str
         max_runtime_ms: 0,
         stop_on_input: false,
     };
-    let mut args = std::env::args().skip(1);
     let mut export_path = None;
     let mut benchmark = None;
     let mut interval_max_explicit = false;
     while let Some(arg) = args.next() {
-        let value = |name: &str, args: &mut std::iter::Skip<std::env::Args>| {
+        let value = |name: &str, args: &mut dyn Iterator<Item = String>| {
             args.next()
                 .ok_or_else(|| format!("manca il valore per {name}"))
         };
@@ -686,6 +691,46 @@ fn main() {
 mod profile_tests {
     use super::*;
 
+    fn parse(args: &[&str]) -> Result<Option<(Options, bool, Option<BenchmarkMode>)>, String> {
+        parse_options_from(args.iter().map(|arg| (*arg).to_string()))
+    }
+
+    #[test]
+    fn interval_cli_defaults_maximum_to_minimum() {
+        let (options, _, _) = parse(&["--interval-ms", "3"]).unwrap().unwrap();
+        assert_eq!((options.interval_ms, options.interval_max_ms), (3, 3));
+    }
+
+    #[test]
+    fn interval_cli_preserves_explicit_random_bounds_in_either_order() {
+        for args in [
+            &["--interval-ms", "2", "--interval-max-ms", "9"][..],
+            &["--interval-max-ms", "9", "--interval-ms", "2"][..],
+        ] {
+            let (options, _, _) = parse(args).unwrap().unwrap();
+            assert_eq!((options.interval_ms, options.interval_max_ms), (2, 9));
+        }
+    }
+
+    #[test]
+    fn interval_cli_clamps_maximum_below_minimum() {
+        let (options, _, _) = parse(&["--interval-ms", "8", "--interval-max-ms", "3"])
+            .unwrap()
+            .unwrap();
+        assert_eq!((options.interval_ms, options.interval_max_ms), (8, 8));
+    }
+
+    #[test]
+    fn cli_rejects_zero_interval_and_missing_values() {
+        assert!(parse(&["--interval-ms", "0"]).is_err());
+        assert!(parse(&["--interval-ms"]).is_err());
+    }
+
+    #[test]
+    fn cli_rejects_multiple_benchmarks() {
+        assert!(parse(&["--benchmark-timer", "2", "--benchmark-clicks", "3"]).is_err());
+    }
+
     fn profile_path(extension: &str) -> std::path::PathBuf {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -780,5 +825,20 @@ mod profile_tests {
 
         std::fs::remove_file(first).unwrap();
         std::fs::remove_file(second).unwrap();
+    }
+
+    #[test]
+    fn profile_parser_rejects_invalid_values() {
+        for extension in ["json", "toml"] {
+            let path = profile_path(extension);
+            let invalid_profile = if extension == "json" {
+                "{\"mode\": \"not-a-mode\"}"
+            } else {
+                "mode = \"not-a-mode\"\n"
+            };
+            std::fs::write(&path, invalid_profile).unwrap();
+            assert!(load_profile(&mut sample_options(), path.to_str().unwrap()).is_err());
+            std::fs::remove_file(path).unwrap();
+        }
     }
 }

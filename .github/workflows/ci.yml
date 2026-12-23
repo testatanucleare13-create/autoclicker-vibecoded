@@ -62,3 +62,57 @@ jobs:
           name: autoclicker-windows-portable
           path: target/autoclicker-*-windows-x86_64-portable.zip
           if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Run unit tests
+        run: cargo test
+      - name: Build optimized binary
+        run: cargo build --release
+
+  freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build on FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          prepare: pkg install -y rust libXtst
+          run: |
+            cargo test
+            cargo build --release
+
+  openbsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build on OpenBSD
+        uses: vmactions/openbsd-vm@v1
+        with:
+          release: "7.7"
+          prepare: pkg_add rust libXtst
+          run: |
+            cargo test
+            cargo build --release
+
+  netbsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build on NetBSD
+        uses: vmactions/netbsd-vm@v1
+        with:
+          release: "10.1"
+          prepare: pkgin -y install rust libXtst
+          run: |
+            export RUSTFLAGS="-L/usr/X11R7/lib"
+            cargo test
+            cargo build --release

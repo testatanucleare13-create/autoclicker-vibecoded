@@ -537,4 +537,19 @@ mod tests {
         assert!(result.p95_lateness_ns <= result.p99_lateness_ns);
         assert!(result.p99_lateness_ns <= result.max_lateness_ns);
     }
+
+    #[test]
+    fn precision_timer_benchmark_measures_requested_samples() {
+        let result = benchmark_timer(1, 3, TimerMode::Precision).unwrap();
+        assert!(result.elapsed >= Duration::from_millis(3));
+        assert!(result.mean_lateness_ns <= result.max_lateness_ns);
+        assert!(result.p95_lateness_ns <= result.p99_lateness_ns);
+        assert!(result.p99_lateness_ns <= result.max_lateness_ns);
+    }
+
+    #[test]
+    fn timer_benchmark_rejects_zero_interval_and_sample_count() {
+        assert!(benchmark_timer(0, 1, TimerMode::Balanced).is_err());
+        assert!(benchmark_timer(1, 0, TimerMode::Balanced).is_err());
+    }
 }
