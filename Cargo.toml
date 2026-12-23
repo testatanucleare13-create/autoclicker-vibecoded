@@ -8,6 +8,9 @@ license = "MIT"
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = "0.31.15"
 wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["global_shortcuts", "tokio"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["rt", "net", "time"] }
 
 [profile.release]
 opt-level = 3

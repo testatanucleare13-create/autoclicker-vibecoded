@@ -22,6 +22,8 @@ package() {
     install -Dm755 "$_project_root/target/release/autoclicker" "$pkgdir/usr/bin/autoclicker"
     install -Dm644 "$_project_root/packaging/autoclicker.desktop" \
         "$pkgdir/usr/share/applications/autoclicker.desktop"
+    install -Dm644 "$_project_root/packaging/autoclicker.desktop" \
+        "$pkgdir/usr/share/applications/it.autoclicker.desktop"
     install -Dm644 "$_project_root/packaging/autoclicker.svg" \
         "$pkgdir/usr/share/icons/hicolor/scalable/apps/autoclicker.svg"
 }

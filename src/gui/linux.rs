@@ -3,7 +3,10 @@ use super::{Backend, ClickMode, ClickPosition, Options, RunControl, RuntimeStats
 use std::{
     ffi::{CString, c_char, c_int, c_void},
     ptr,
-    sync::{Arc, Mutex, atomic::Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
 };
 
@@ -119,6 +122,9 @@ struct AppState {
     profile_path: *mut GtkWidget,
     status_timer: u32,
     css: *mut GtkCssProvider,
+    hotkey_toggle: Arc<AtomicBool>,
+    hotkey_status: Arc<Mutex<String>>,
+    hotkey_label: *mut GtkWidget,
 }
 
 const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 16px; padding: 20px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 160px; min-height: 34px; }";
@@ -188,6 +194,8 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_box_append(page, settings);
     let foot = label(&super::linux_backend_status(), "subtitle");
     gtk_box_append(page, foot);
+    let hotkey_label = label("Hotkey globale: registrazione…", "subtitle");
+    gtk_box_append(page, hotkey_label);
 
     let settings_page = gtk_box_new(1, 18);
     gtk_widget_add_css_class(settings_page, c("page").as_ptr());
@@ -283,6 +291,8 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_widget_set_margin_end(settings_page, 8);
     gtk_window_set_child(settings_window, settings_page);
 
+    let hotkey_toggle = Arc::new(AtomicBool::new(false));
+    let hotkey_status = Arc::new(Mutex::new("Hotkey globale: registrazione…".into()));
     let state = Box::into_raw(Box::new(AppState {
         app,
         window,
@@ -309,6 +319,9 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         profile_path,
         status_timer: 0,
         css,
+        hotkey_toggle: hotkey_toggle.clone(),
+        hotkey_status: hotkey_status.clone(),
+        hotkey_label,
     }));
     connect(start, "clicked", toggle, state.cast());
     connect(settings, "clicked", show_settings, settings_window.cast());
@@ -318,6 +331,19 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     connect(duplicate, "clicked", duplicate_profile_button, state.cast());
     connect(history, "clicked", history_button, state.cast());
     (*state).status_timer = g_timeout_add(200, Some(update_status), state.cast());
+    let hotkey_status_worker = hotkey_status.clone();
+    let hotkey_toggle_worker = hotkey_toggle.clone();
+    let _ = thread::Builder::new()
+        .name("autoclicker-global-hotkey".into())
+        .spawn(move || {
+            if let Err(error) = crate::platform::global_shortcut::listen(
+                hotkey_toggle_worker,
+                hotkey_status_worker.clone(),
+            ) {
+                *hotkey_status_worker.lock().unwrap() =
+                    format!("Hotkey globale non disponibile: {error}");
+            }
+        });
     connect_close(window, close_main, state.cast());
     connect_close(settings_window, hide_settings, ptr::null_mut());
     gtk_window_present(window);
@@ -633,6 +659,11 @@ unsafe extern "C" fn close_history(_: *mut GtkWidget, data: *mut c_void) {
 
 unsafe extern "C" fn update_status(data: *mut c_void) -> c_int {
     let state = &*(data.cast::<AppState>());
+    if state.hotkey_toggle.swap(false, Ordering::AcqRel) {
+        toggle(state.start, data);
+    }
+    let hotkey_status = state.hotkey_status.lock().unwrap().clone();
+    gtk_label_set_text(state.hotkey_label, c(&hotkey_status).as_ptr());
     let message = state.message.lock().unwrap().clone();
     gtk_label_set_text(state.status, c(&message).as_ptr());
     let running = state.running.is_running();
@@ -674,7 +705,7 @@ unsafe extern "C" fn update_status(data: *mut c_void) -> c_int {
 
 pub fn launch() {
     unsafe {
-        let app = gtk_application_new(c("it.autoclicker.desktop").as_ptr(), 0);
+        let app = gtk_application_new(c("it.autoclicker").as_ptr(), 0);
         let callback: Signal = Some(std::mem::transmute(activate as *const ()));
         g_signal_connect_data(
             app.cast(),

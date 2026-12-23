@@ -11,6 +11,7 @@ cargo build --manifest-path "$root/Cargo.toml" --release
 rm -rf "$stage"
 install -D -m 0755 "$root/target/release/autoclicker" "$stage/usr/bin/autoclicker"
 install -D -m 0644 "$root/packaging/autoclicker.desktop" "$stage/usr/share/applications/autoclicker.desktop"
+install -D -m 0644 "$root/packaging/autoclicker.desktop" "$stage/usr/share/applications/it.autoclicker.desktop"
 install -D -m 0644 "$root/packaging/autoclicker.svg" "$stage/usr/share/icons/hicolor/scalable/apps/autoclicker.svg"
 install -d "$stage/DEBIAN"
 cat > "$stage/DEBIAN/control" <<CONTROL

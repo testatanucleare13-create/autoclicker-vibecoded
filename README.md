@@ -24,6 +24,16 @@ I profili si possono caricare ed esportare dalla finestra Linux tramite il campo
 
 La GUI include “Duplica” per creare una copia del profilo indicato nel campo. Dalla CLI si possono combinare più `--load-profile` in sequenza: i valori del file successivo prevalgono su quelli precedenti. `--history` mostra le sessioni registrate; la GUI mostra le ultime cinque. La cronologia CSV in Linux è salvata sotto `$XDG_STATE_HOME/autoclicker/` oppure `~/.local/state/autoclicker/`, e su Windows sotto `%LOCALAPPDATA%/autoclicker/`.
 
+### Hotkey globale su Hyprland
+
+La GUI Linux registra la scorciatoia `toggle-autoclicker-ctrl-alt-k` tramite il portale XDG GlobalShortcuts e registra l'app host come `it.autoclicker`. Su Hyprland il portale non applica il `preferred_trigger`; aggiungi quindi al config Lua caricato da Hyprland:
+
+```lua
+hl.bind("CTRL + ALT + K", hl.dsp.global("it.autoclicker:toggle-autoclicker-ctrl-alt-k"))
+```
+
+Ricarica la configurazione con `hyprctl reload`, avvia l'autoclicker e verifica l'ID con `hyprctl globalshortcuts`. La pressione di `Ctrl+Alt+K` alterna avvio e arresto. Poiché Hyprland non restituisce il trigger configurato al portale, l'app mostra l'istruzione Lua fino alla prima attivazione; dopo aver ricevuto il primo evento mostra la hotkey come attiva. I pacchetti installano anche `it.autoclicker.desktop`, necessario al portale per associare l'app ID.
+
 La finestra mostra click, durata, media al secondo, jitter, latenza delle chiamate al backend, errori e backend attivo. I contatori ripartono a ogni sessione. La cronologia conserva click, durata e media. In Linux mostra inoltre i display rilevati e se il portale D-Bus espone RemoteDesktop. La CLI stampa il riepilogo al termine dell'esecuzione.
 
 Opzioni CLI: `--interval-ms N`, `--button left|middle|right`, `--count N`, `--backend auto|x11|wayland|windows`, `--mode single|double|hold`, `--timer balanced|precision`, `--position current|fixed`, `--x N`, `--y N` e `--hold-ms N`. I default sono 10 ms, click sinistro, conteggio infinito, backend automatico, modalità singola, timer bilanciato, cursore attuale e pressione di 500 ms. Per esempio: `autoclicker --mode double --position fixed --x 640 --y 360 --count 20`. Interrompi l'esecuzione infinita con Ctrl+C.

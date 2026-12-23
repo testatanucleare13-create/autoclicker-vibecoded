@@ -1,6 +1,9 @@
 use crate::{Backend, engine::InputBackend};
 
 #[cfg(target_os = "linux")]
+#[path = "platform/global_shortcut.rs"]
+pub(crate) mod global_shortcut;
+#[cfg(target_os = "linux")]
 #[path = "platform/hyprland.rs"]
 mod hyprland;
 #[cfg(target_os = "macos")]
