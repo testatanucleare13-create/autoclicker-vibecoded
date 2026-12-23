@@ -36,6 +36,7 @@ pub(crate) fn listen(
     toggle: Arc<AtomicBool>,
     status: Arc<Mutex<String>>,
     stop: Arc<AtomicBool>,
+    preferred_trigger: String,
 ) -> Result<(), String> {
     if stop.load(Ordering::Acquire) {
         return Ok(());
@@ -71,7 +72,7 @@ pub(crate) fn listen(
                 "toggle-autoclicker-ctrl-alt-k",
                 "Avvia o ferma l'autoclicker",
             )
-            .preferred_trigger("CTRL+ALT+K");
+            .preferred_trigger(preferred_trigger.as_str());
             let request = portal
                 .bind_shortcuts(&session, &[shortcut], None, Default::default())
                 .await
@@ -95,7 +96,7 @@ pub(crate) fn listen(
                     )
                 })?;
             *status.lock().unwrap() = if bound.trigger_description().is_empty() {
-                "Shortcut registrata. Aggiungi al config Lua: hl.bind(\"CTRL + ALT + K\", hl.dsp.global(\"it.autoclicker:toggle-autoclicker-ctrl-alt-k\"))".into()
+                format!("Shortcut registrata. Aggiungi al config Lua: hl.bind(\"{}\", hl.dsp.global(\"it.autoclicker:toggle-autoclicker-ctrl-alt-k\"))", preferred_trigger.replace('+', " + "))
             } else {
                 format!("Hotkey globale: {}", bound.trigger_description())
             };
@@ -106,7 +107,7 @@ pub(crate) fn listen(
             while let Some(event) = activated.next().await {
                 if event.shortcut_id() == "toggle-autoclicker-ctrl-alt-k" {
                     toggle.store(true, Ordering::Release);
-                    *status.lock().unwrap() = "Hotkey globale attiva: Ctrl+Alt+K".into();
+                    *status.lock().unwrap() = format!("Hotkey globale attiva: {}", preferred_trigger);
                 }
             }
             Err("ascolto della hotkey terminato".into())
@@ -129,7 +130,7 @@ mod tests {
         let status = Arc::new(Mutex::new("init".to_string()));
         let stop = Arc::new(AtomicBool::new(true));
 
-        let result = listen(toggle.clone(), status.clone(), stop);
+        let result = listen(toggle.clone(), status.clone(), stop, "CTRL+ALT+K".into());
 
         assert_eq!(result, Ok(()));
         assert!(!toggle.load(Ordering::Acquire));

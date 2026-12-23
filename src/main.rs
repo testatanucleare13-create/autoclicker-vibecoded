@@ -281,15 +281,36 @@ fn load_profile(opts: &mut Options, path: &str) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "max_runtime_ms profilo non valido".to_string())?
             }
-            "stop_on_input" => opts.stop_on_input = value == "true",
+            "stop_on_input" => {
+                opts.stop_on_input = value
+                    .parse::<bool>()
+                    .map_err(|_| "stop_on_input profilo non valido".to_string())?
+            }
             "macro" => opts.macro_steps = parse_macro(value)?,
             _ => {}
         }
+    }
+    validate_options(opts)
+}
+
+fn validate_options(opts: &Options) -> Result<(), String> {
+    if opts.interval_ms == 0 {
+        return Err("l'intervallo minimo deve essere almeno 1 ms".into());
+    }
+    if opts.interval_max_ms < opts.interval_ms {
+        return Err("l'intervallo massimo non può essere inferiore al minimo".into());
+    }
+    if !matches!(opts.button, 1..=3) {
+        return Err("pulsante non valido".into());
+    }
+    if matches!(opts.position, ClickPosition::Fixed) && (opts.x < 0 || opts.y < 0) {
+        return Err("le coordinate fisse devono essere >= 0".into());
     }
     Ok(())
 }
 
 fn save_profile(opts: &Options, path: &str) -> Result<(), String> {
+    validate_options(opts)?;
     let button = match opts.button {
         2 => "middle",
         3 => "right",
@@ -350,7 +371,25 @@ fn save_profile(opts: &Options, path: &str) -> Result<(), String> {
             format_macro(&opts.macro_steps)
         )
     };
-    std::fs::write(path, data).map_err(|e| format!("salvataggio profilo fallito: {e}"))
+    let destination = std::path::Path::new(path);
+    let temp_path = destination.with_extension(format!(
+        "{}.tmp-{}",
+        destination
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("profile"),
+        std::process::id()
+    ));
+    std::fs::write(&temp_path, data)
+        .map_err(|e| format!("scrittura temporanea del profilo fallita: {e}"))?;
+    if cfg!(windows) && destination.exists() {
+        std::fs::remove_file(destination)
+            .map_err(|e| format!("sostituzione profilo fallita: {e}"))?;
+    }
+    std::fs::rename(&temp_path, destination).map_err(|e| {
+        let _ = std::fs::remove_file(&temp_path);
+        format!("salvataggio profilo fallito: {e}")
+    })
 }
 
 fn parse_options() -> Result<Option<(Options, bool, Option<BenchmarkMode>)>, String> {

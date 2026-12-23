@@ -57,8 +57,8 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [ ] Gestione di più punti di click.
 - [ ] Sequenze di click personalizzabili.
 - [~] Macro CLI e profili: passi click con intervalli distinti e pause, ripetibili con `count`; resta da aggiungere l'editor nella GUI.
-- [ ] Hotkey personalizzabili.
-- [ ] Miglioramento del sistema di profili.
+- [~] Hotkey personalizzabili: Linux accetta `AUTOCLICKER_HOTKEY` per il trigger preferito; la configurazione GUI e il supporto Windows restano da aggiungere.
+- [~] Miglioramento del sistema di profili: validazione dei valori e scrittura tramite file temporaneo; restano da completare gestione versioni, importazione/esportazione robusta e UX GUI.
 - [ ] Importazione ed esportazione dei profili.
 - [ ] Indicatore visivo dello stato del motore.
 - [ ] Miglioramento della gestione degli errori nella GUI.

@@ -223,27 +223,13 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_widget_add_css_class(settings_page, c("settings-page").as_ptr());
     let settings_title = label("Impostazioni", "hero");
     gtk_box_append(settings_page, settings_title);
-    let languages = [
-        c("Italiano"),
-        c("English"),
-        c("Français"),
-        c("Deutsch"),
-        c("Español"),
-        c("Português"),
-        c("Nederlands"),
-        c("Deutsch (Schweiz)"),
-    ];
-    let language_items = [
-        languages[0].as_ptr(),
-        languages[1].as_ptr(),
-        languages[2].as_ptr(),
-        languages[3].as_ptr(),
-        languages[4].as_ptr(),
-        languages[5].as_ptr(),
-        languages[6].as_ptr(),
-        languages[7].as_ptr(),
-        ptr::null(),
-    ];
+    let languages: Vec<CString> = crate::i18n::LANGUAGE_NAMES
+        .iter()
+        .map(|name| CString::new(*name).unwrap())
+        .collect();
+    let mut language_items: Vec<*const c_char> =
+        languages.iter().map(|name| name.as_ptr()).collect();
+    language_items.push(ptr::null());
     let language = gtk_drop_down_new_from_strings(language_items.as_ptr());
     gtk_drop_down_set_selected(language, crate::i18n::language_index() as u32);
     row(settings_page, "Lingua", language);
@@ -396,6 +382,7 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
                 hotkey_toggle_worker,
                 hotkey_status_worker.clone(),
                 hotkey_stop_worker,
+                std::env::var("AUTOCLICKER_HOTKEY").unwrap_or_else(|_| "CTRL+ALT+K".into()),
             ) {
                 *hotkey_status_worker.lock().unwrap() =
                     crate::i18n::t("Hotkey globale non disponibile: {error}")

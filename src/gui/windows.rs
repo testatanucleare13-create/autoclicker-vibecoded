@@ -14,6 +14,7 @@ const WS_VISIBLE: u32 = 0x10000000;
 const WS_CHILD: u32 = 0x40000000;
 const WS_BORDER: u32 = 0x00800000;
 const WS_TABSTOP: u32 = 0x00010000;
+const WS_VSCROLL: u32 = 0x00200000;
 const ES_AUTOHSCROLL: u32 = 0x0080;
 const ES_NUMBER: u32 = 0x2000;
 const CBS_DROPDOWNLIST: u32 = 0x0003;
@@ -196,26 +197,17 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 hwnd,
                 "COMBOBOX",
                 "",
-                CBS_DROPDOWNLIST | WS_TABSTOP,
+                CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP,
                 298,
                 20,
                 150,
-                120,
+                240,
                 ID_LANGUAGE,
                 instance,
             );
             add_combo(
                 language,
-                &[
-                    "Italiano",
-                    "English",
-                    "Français",
-                    "Deutsch",
-                    "Español",
-                    "Português",
-                    "Nederlands",
-                    "Deutsch (Schweiz)",
-                ],
+                &crate::i18n::LANGUAGE_NAMES,
                 crate::i18n::language_index(),
             );
             control(
@@ -516,7 +508,10 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                             *message.lock().unwrap() = "Completato".into()
                         }
                         Ok(()) => *message.lock().unwrap() = "Fermato".into(),
-                        Err(e) => *message.lock().unwrap() = format!("Errore: {e}"),
+                        Err(e) => {
+                            *message.lock().unwrap() =
+                                crate::i18n::t("Errore: {error}").replace("{error}", &e)
+                        }
                     }
                     super::record_session(&runtime_stats);
                     worker_running.finish();

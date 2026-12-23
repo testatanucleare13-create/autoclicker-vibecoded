@@ -14,7 +14,7 @@ L'eseguibile è `target/release/autoclicker`. Avvialo senza argomenti per aprire
 
 ## Uso
 
-L'interfaccia grafica è disponibile in italiano, inglese, francese, tedesco, spagnolo, portoghese, olandese e tedesco svizzero. Scegli la lingua dal menu della finestra (la modifica riavvia l'app e viene salvata). In alternativa, `AUTOCLICKER_LANG=fr ./target/release/autoclicker` forza una lingua per quell'avvio; senza una scelta salvata usa la lingua del sistema.
+L'interfaccia grafica è disponibile in 28 lingue: italiano, inglese, francese, tedesco, spagnolo, portoghese, olandese, tedesco svizzero (`de-CH`), polacco, rumeno, ceco, slovacco, ungherese, svedese, norvegese, danese, finlandese, catalano, croato, turco, greco, russo, ucraino, bulgaro, giapponese, coreano, cinese semplificato (`zh-CN`) e cinese tradizionale (`zh-TW`). Scegli la lingua dal menu della finestra (la modifica riavvia l'app e viene salvata). In alternativa, `AUTOCLICKER_LANG=fr ./target/release/autoclicker` forza una lingua per quell'avvio; senza una scelta salvata usa la lingua del sistema.
 
 ```sh
 ./target/release/autoclicker --interval-ms 10 --button left --count 100
@@ -28,7 +28,7 @@ La GUI include “Duplica” per creare una copia del profilo indicato nel campo
 
 ### Hotkey globale su Hyprland
 
-La GUI Linux registra la scorciatoia `toggle-autoclicker-ctrl-alt-k` tramite il portale XDG GlobalShortcuts e registra l'app host come `it.autoclicker`. Su Hyprland il portale non applica il `preferred_trigger`; aggiungi quindi al config Lua caricato da Hyprland:
+La GUI Linux registra una scorciatoia tramite il portale XDG GlobalShortcuts e registra l'app host come `it.autoclicker`. Il trigger predefinito è `CTRL+ALT+K`; puoi personalizzarlo all'avvio con `AUTOCLICKER_HOTKEY`, per esempio `AUTOCLICKER_HOTKEY=CTRL+ALT+J ./target/release/autoclicker`. Su Hyprland il portale non applica il `preferred_trigger`; aggiungi quindi al config Lua caricato da Hyprland:
 
 ```lua
 hl.bind("CTRL + ALT + K", hl.dsp.global("it.autoclicker:toggle-autoclicker-ctrl-alt-k"))
