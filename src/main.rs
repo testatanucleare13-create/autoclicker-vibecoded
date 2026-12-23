@@ -534,14 +534,18 @@ fn run(opts: Options) -> Result<(), String> {
         clicks as f64 * 1000.0 / elapsed as f64
     };
     println!(
-        "Click: {clicks} | Tempo: {:.1}s | Media reale: {avg:.2}/s | Jitter medio/max: {:.0}/{:.0} µs | Latenza backend media/max: {:.0}/{:.0} µs | Eventi falliti: {:.2}% | Backend: {}",
+        "Click: {clicks} | Tempo: {:.1}s | Media reale: {avg:.2}/s | Jitter media/p95/p99/max: {:.0}/{:.0}/{:.0}/{:.0} µs | Latenza media/p95/p99/max: {:.0}/{:.0}/{:.0}/{:.0} µs | Errori: {:.2}% | Backend: {}",
         elapsed as f64 / 1000.0,
         stats.average_jitter_us(),
+        stats.jitter_percentile_us(95),
+        stats.jitter_percentile_us(99),
         stats
             .jitter_max_ns
             .load(std::sync::atomic::Ordering::Relaxed) as f64
             / 1_000.0,
         stats.average_latency_us(),
+        stats.latency_percentile_us(95),
+        stats.latency_percentile_us(99),
         stats
             .latency_max_ns
             .load(std::sync::atomic::Ordering::Relaxed) as f64
@@ -569,9 +573,11 @@ fn run_click_benchmark(opts: Options, count: u64) -> Result<(), String> {
         count as f64 / elapsed.as_secs_f64()
     };
     println!(
-        "Benchmark backend | Click: {count} | Durata: {:.3}s | Throughput: {rate:.1} click/s | Latenza media/max: {:.1}/{:.1} µs | Errori: {:.2}% | Backend: {}",
+        "Benchmark backend | Click: {count} | Durata: {:.3}s | Throughput: {rate:.1} click/s | Latenza media/p95/p99/max: {:.1}/{:.1}/{:.1}/{:.1} µs | Errori: {:.2}% | Backend: {}",
         elapsed.as_secs_f64(),
         stats.average_latency_us(),
+        stats.latency_percentile_us(95),
+        stats.latency_percentile_us(99),
         stats
             .latency_max_ns
             .load(std::sync::atomic::Ordering::Relaxed) as f64
