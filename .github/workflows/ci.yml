@@ -112,11 +112,11 @@ jobs:
       - name: Test and build on NetBSD
         uses: vmactions/netbsd-vm@v1
         with:
-          release: "10.1"
+          release: "10.2"
           prepare: |
             /usr/sbin/pkg_add -u rust
-            ftp -o /tmp/xbase.tar.xz https://ftp.netbsd.org/pub/NetBSD/NetBSD-10.1/amd64/binary/sets/xbase.tar.xz
-            ftp -o /tmp/xcomp.tar.xz https://ftp.netbsd.org/pub/NetBSD/NetBSD-10.1/amd64/binary/sets/xcomp.tar.xz
+            ftp -o /tmp/xbase.tar.xz https://wwwcdn.netbsd.org/pub/NetBSD/NetBSD-10.2/amd64/binary/sets/xbase.tar.xz
+            ftp -o /tmp/xcomp.tar.xz https://wwwcdn.netbsd.org/pub/NetBSD/NetBSD-10.2/amd64/binary/sets/xcomp.tar.xz
             cd /
             tar -xzpf /tmp/xbase.tar.xz
             tar -xzpf /tmp/xcomp.tar.xz
