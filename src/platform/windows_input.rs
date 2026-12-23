@@ -33,10 +33,6 @@ impl Clicker {
     pub fn open() -> Result<Self, String> {
         Ok(Self)
     }
-    pub fn click(&self, button: u32) -> Result<(), String> {
-        self.press(button)?;
-        self.release(button)
-    }
     fn send(&self, button: u32, pressed: bool) -> Result<(), String> {
         let (down_flag, up_flag) = match button {
             1 => (0x0002, 0x0004),

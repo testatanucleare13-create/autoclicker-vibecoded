@@ -1038,4 +1038,225 @@ mod tests {
         assert!(benchmark_timer(0, 1, TimerMode::Balanced).is_err());
         assert!(benchmark_timer(1, 0, TimerMode::Balanced).is_err());
     }
+
+    struct RecordingBackend {
+        moves: Vec<(i32, i32)>,
+        buttons_pressed: Vec<u32>,
+        buttons_released: Vec<u32>,
+        physical_input: bool,
+        stop_on_press: Option<std::sync::Arc<RunControl>>,
+    }
+
+    impl RecordingBackend {
+        fn new() -> Self {
+            Self {
+                moves: Vec::new(),
+                buttons_pressed: Vec::new(),
+                buttons_released: Vec::new(),
+                physical_input: false,
+                stop_on_press: None,
+            }
+        }
+    }
+
+    impl InputBackend for RecordingBackend {
+        fn press(&mut self, button: u32) -> Result<(), String> {
+            self.buttons_pressed.push(button);
+            if let Some(control) = self.stop_on_press.take() {
+                control.stop();
+            }
+            Ok(())
+        }
+        fn release(&mut self, button: u32) -> Result<(), String> {
+            self.buttons_released.push(button);
+            Ok(())
+        }
+        fn move_to(&mut self, x: i32, y: i32) -> Result<(), String> {
+            self.moves.push((x, y));
+            Ok(())
+        }
+        fn physical_input_active(&self) -> bool {
+            self.physical_input
+        }
+    }
+
+    #[test]
+    fn fixed_position_moves_to_exact_coordinates_before_clicking() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = RecordingBackend::new();
+        let options = Options {
+            x: 123,
+            y: 456,
+            count: 2,
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!(backend.moves, vec![(123, 456), (123, 456)]);
+        assert_eq!(backend.buttons_pressed, vec![1, 1]);
+        assert_eq!(backend.buttons_released, vec![1, 1]);
+    }
+
+    #[test]
+    fn current_position_does_not_move_pointer() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = RecordingBackend::new();
+        let options = Options {
+            position: ClickPosition::Current,
+            x: 99,
+            y: 88,
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert!(backend.moves.is_empty());
+        assert_eq!(backend.buttons_pressed, vec![1]);
+        assert_eq!(backend.buttons_released, vec![1]);
+    }
+
+    #[test]
+    fn stop_on_input_aborts_before_moving_or_clicking() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = RecordingBackend::new();
+        backend.physical_input = true;
+        let options = Options {
+            stop_on_input: true,
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert!(backend.moves.is_empty());
+        assert!(backend.buttons_pressed.is_empty());
+        assert!(backend.buttons_released.is_empty());
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn stop_during_start_delay_sends_no_clicks() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let worker_control = control.clone();
+        let stats = std::sync::Arc::new(RuntimeStats::default());
+        let worker_stats = stats.clone();
+        let started = Instant::now();
+        let worker = std::thread::spawn(move || {
+            let mut backend = RecordingBackend::new();
+            let options = Options {
+                delay_ms: 5_000,
+                ..one_fixed_click_options()
+            };
+            run(
+                options,
+                &worker_control,
+                &worker_stats,
+                &mut backend,
+                started,
+            )
+            .unwrap();
+            backend
+        });
+        std::thread::sleep(Duration::from_millis(15));
+        control.stop();
+        let backend = worker.join().unwrap();
+        control.finish();
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert!(backend.buttons_pressed.is_empty());
+        assert!(backend.buttons_released.is_empty());
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn stop_during_double_click_gap_leaves_button_released() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = RecordingBackend::new();
+        backend.stop_on_press = Some(control.clone());
+        let options = Options {
+            mode: ClickMode::Double,
+            position: ClickPosition::Current,
+            count: 1,
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!(backend.buttons_pressed, vec![1]);
+        assert_eq!(backend.buttons_released, vec![1]);
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn stop_during_interval_wait_prevents_next_click() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let worker_control = control.clone();
+        let stats = std::sync::Arc::new(RuntimeStats::default());
+        let worker_stats = stats.clone();
+        let started = Instant::now();
+        let worker = std::thread::spawn(move || {
+            let mut backend = RecordingBackend::new();
+            let options = Options {
+                interval_ms: 5_000,
+                interval_max_ms: 5_000,
+                count: 3,
+                position: ClickPosition::Current,
+                ..one_fixed_click_options()
+            };
+            run(
+                options,
+                &worker_control,
+                &worker_stats,
+                &mut backend,
+                started,
+            )
+            .unwrap();
+            backend
+        });
+        std::thread::sleep(Duration::from_millis(15));
+        control.stop();
+        let backend = worker.join().unwrap();
+        control.finish();
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert_eq!(backend.buttons_pressed.len(), 1);
+        assert_eq!(backend.buttons_released.len(), 1);
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn benchmark_clicks_records_balanced_clicks_and_failure_rate() {
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let elapsed = benchmark_clicks(2, 3, &stats, &mut backend).unwrap();
+        assert_eq!((backend.presses, backend.releases), (3, 3));
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 3);
+        assert!(stats.elapsed_ms.load(Ordering::Relaxed) >= 1);
+        assert_eq!(stats.failure_percent(), 0.0);
+        assert!(elapsed.as_nanos() > 0 || stats.elapsed_ms.load(Ordering::Relaxed) == 1);
+
+        let mut failing = ReleaseSafetyBackend {
+            events: Vec::new(),
+            fail_press: true,
+            fail_release: false,
+        };
+        assert_eq!(
+            benchmark_clicks(1, 2, &stats, &mut failing),
+            Err("press failed".into())
+        );
+        assert_eq!(failing.events, ["press", "release"]);
+        assert!(stats.failure_percent() > 0.0);
+
+        stats.reset();
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 0);
+        assert_eq!(stats.average_latency_us(), 0.0);
+        assert_eq!(stats.average_jitter_us(), 0.0);
+        assert_eq!(stats.latency_percentile_us(95), 0.0);
+        assert_eq!(stats.jitter_percentile_us(95), 0.0);
+        assert_eq!(stats.failure_percent(), 0.0);
+    }
 }
