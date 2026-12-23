@@ -86,8 +86,14 @@ pub(crate) fn run<B: InputBackend>(
         if opts.stop_on_input && clicker.physical_input_active() {
             break;
         }
+        if !running.is_running() || runtime_end.is_some_and(|end| Instant::now() >= end) {
+            break;
+        }
         if matches!(opts.position, ClickPosition::Fixed) {
             timed_event(stats, || clicker.move_to(opts.x, opts.y))?;
+            if !running.is_running() || runtime_end.is_some_and(|end| Instant::now() >= end) {
+                break;
+            }
         }
 
         if !opts.macro_steps.is_empty() {

@@ -41,9 +41,9 @@ Obiettivo: consolidare il progetto dopo il big refactoring.
 - [~] Verificare la gestione dei thread: i worker di click GUI e il listener hotkey Linux vengono conservati e attesi alla chiusura; setup/bind/ascolto del portale `GlobalShortcuts` sono cancellabili con `session.close()` limitato (250 ms), il leak `oeffis` sui percorsi di errore Wayland è corretto, la chiusura GTK rimuove `status_timer` e bilancia il refcount di `settings_window`, e la GUI Windows usa `stop_and_join_worker()` senza tenere il lock `APP` durante `join()` con `KillTimer` su `WM_CLOSE`/`WM_DESTROY` e arresto worker prima del riavvio lingua. Restano da verificare la chiusura Windows a runtime e il ciclo del portale durante la chiusura reale (oltre ad allineare `change_language` su Linux).
 - [~] Verificare la sincronizzazione degli eventi: testano stop durante hold, wake su finish e start concorrenti (un solo worker può partire), oltre a errori press/release; resta da verificare il coordinamento GUI tra chiusura e aggiornamenti UI in runtime.
 - [x] Tentare sempre il rilascio dopo press, anche in caso di errore di press o arresto durante hold; un errore del backend durante release non può essere risolto dal motore.
-- [~] Verificare il comportamento di arresto immediato: le attese sono interrompibili, ma le chiamate backend sincrone non lo sono.
+- [~] Verificare il comportamento di arresto immediato: le attese (delay, intervallo, hold, gap doppio click, pause macro) sono interrompibili e `scheduler.rs` ora ricontrolla stop e `max_runtime_ms` subito dopo `physical_input_active()` e `move_to()` evitando click residui; le singole chiamate OS/backend sincrone (`XFlush`, `libei`, `SendInput`) restano non interrompibili a metà esecuzione.
 - [~] Testare la compilazione su Linux e Windows: Linux verificato localmente; Windows verificato con `cargo check --target x86_64-pc-windows-gnu`, ma runtime e GUI restano da verificare.
-- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (46 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
+- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (50 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
 
 Criterio di completamento:
 Motore stabile, testabile indipendentemente dalla GUI e con gestione sicura degli errori.
@@ -55,8 +55,7 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [ ] Selettore visivo delle coordinate del mouse.
 - [ ] Anteprima delle coordinate selezionate.
 - [ ] Gestione di più punti di click.
-- [ ] Sequenze di click personalizzabili.
-- [~] Macro CLI e profili: passi click con intervalli distinti e pause, ripetibili con `count`; resta da aggiungere l'editor nella GUI.
+- [~] Sequenze di click personalizzabili: macro CLI/profili con passi click, intervalli distinti e pause, ripetibili con `count`; resta da aggiungere l'editor nella GUI.
 - [~] Hotkey personalizzabili: Linux accetta `AUTOCLICKER_HOTKEY` per il trigger preferito; la configurazione GUI e il supporto Windows restano da aggiungere.
 - [~] Miglioramento del sistema di profili: validazione dei valori e scrittura tramite file temporaneo; restano da completare gestione versioni, importazione/esportazione robusta e UX GUI.
 - [ ] Importazione ed esportazione dei profili.
@@ -73,8 +72,8 @@ L'utente può configurare, salvare e riutilizzare facilmente le proprie automazi
 
 Obiettivo: differenziare Autoclicker dagli autoclicker tradizionali.
 
-- [ ] Editor visuale delle macro.
-- [ ] Scheduler con avvio e arresto programmati.
+- [~] Editor macro: Linux offre controlli per aggiungere click/pause e rimuovere l'ultimo passo; Windows permette di comporre una sequenza testuale validata. Restano modifica e riordino dei singoli passi.
+- [x] Scheduler relativo: ritardo d'avvio e durata massima sono configurabili nelle GUI Linux/Windows e CLI; l'avvio/arresto avviene rispetto alla pressione di Avvia.
 - [ ] Dashboard delle statistiche.
 - [ ] Grafici di jitter e precisione.
 - [ ] Gestione avanzata dei profili.

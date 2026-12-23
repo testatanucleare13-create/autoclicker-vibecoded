@@ -36,6 +36,9 @@ const ID_X: usize = 106;
 const ID_Y: usize = 107;
 const ID_HOLD: usize = 108;
 const ID_LANGUAGE: usize = 109;
+const ID_MACRO: usize = 110;
+const ID_DELAY: usize = 111;
+const ID_MAX_RUNTIME: usize = 112;
 const TIMER_ID: usize = 1;
 const IMAGE_ICON: u32 = 1;
 const LR_LOADFROMFILE: u32 = 0x0010;
@@ -78,6 +81,9 @@ struct App {
     x: Hwnd,
     y: Hwnd,
     hold: Hwnd,
+    macro_sequence: Hwnd,
+    delay: Hwnd,
+    max_runtime: Hwnd,
     status: Hwnd,
     stats: Hwnd,
     start: Hwnd,
@@ -382,14 +388,86 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 ID_HOLD,
                 instance,
             );
-            let status = control(hwnd, "STATIC", "Pronto", 0, 30, 430, 410, 42, 9, instance);
+            control(
+                hwnd,
+                "STATIC",
+                "Macro (click:3@100,pause:500,click:1@50)",
+                0,
+                30,
+                420,
+                230,
+                24,
+                11,
+                instance,
+            );
+            let macro_sequence = control(
+                hwnd,
+                "EDIT",
+                "",
+                WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP,
+                270,
+                416,
+                170,
+                30,
+                ID_MACRO,
+                instance,
+            );
+            control(
+                hwnd,
+                "STATIC",
+                "Ritardo avvio (ms)",
+                0,
+                30,
+                460,
+                210,
+                24,
+                12,
+                instance,
+            );
+            let delay = control(
+                hwnd,
+                "EDIT",
+                "0",
+                WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
+                270,
+                456,
+                170,
+                28,
+                ID_DELAY,
+                instance,
+            );
+            control(
+                hwnd,
+                "STATIC",
+                "Durata massima (ms, 0 = senza limite)",
+                0,
+                30,
+                500,
+                230,
+                24,
+                13,
+                instance,
+            );
+            let max_runtime = control(
+                hwnd,
+                "EDIT",
+                "0",
+                WS_BORDER | ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP,
+                270,
+                496,
+                170,
+                28,
+                ID_MAX_RUNTIME,
+                instance,
+            );
+            let status = control(hwnd, "STATIC", "Pronto", 0, 30, 540, 410, 42, 9, instance);
             let stats = control(
                 hwnd,
                 "STATIC",
                 "Click: 0  |  Tempo: 00:00  |  Media: 0.0/s  |  Backend: -",
                 0,
                 30,
-                455,
+                565,
                 410,
                 24,
                 10,
@@ -401,7 +479,7 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 "Avvia autoclicker",
                 WS_TABSTOP,
                 30,
-                485,
+                595,
                 410,
                 42,
                 ID_START,
@@ -417,6 +495,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 x,
                 y,
                 hold,
+                macro_sequence,
+                delay,
+                max_runtime,
                 status,
                 stats,
                 start,
@@ -468,6 +549,16 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             let x = read_number(state.x).min(i32::MAX as u64) as i32;
             let y = read_number(state.y).min(i32::MAX as u64) as i32;
             let hold_ms = read_number(state.hold).max(1);
+            let delay_ms = read_number(state.delay);
+            let max_runtime_ms = read_number(state.max_runtime);
+            let macro_text = read_text(state.macro_sequence);
+            let macro_steps = match super::parse_macro(&macro_text) {
+                Ok(steps) => steps,
+                Err(error) => {
+                    *state.message.lock().unwrap() = format!("Macro non valida: {error}");
+                    return 0;
+                }
+            };
             if !state.running.start() {
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
@@ -498,10 +589,10 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                         x,
                         y,
                         hold_ms,
-                        delay_ms: 0,
-                        max_runtime_ms: 0,
+                        delay_ms,
+                        max_runtime_ms,
                         stop_on_input: false,
-                        macro_steps: Vec::new(),
+                        macro_steps,
                     };
                     match super::run_worker_with_stats(opts, &worker_running, &runtime_stats) {
                         Ok(()) if worker_running.is_running() => {
@@ -596,6 +687,11 @@ unsafe fn read_number(hwnd: Hwnd) -> u64 {
         .parse()
         .unwrap_or(0)
 }
+unsafe fn read_text(hwnd: Hwnd) -> String {
+    let mut buffer = [0u16; 2048];
+    let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
+    String::from_utf16_lossy(&buffer[..len.max(0) as usize])
+}
 
 pub fn launch() {
     unsafe {
@@ -641,7 +737,7 @@ pub fn launch() {
             100,
             100,
             510,
-            600,
+            700,
             ptr::null_mut(),
             ptr::null_mut(),
             instance,

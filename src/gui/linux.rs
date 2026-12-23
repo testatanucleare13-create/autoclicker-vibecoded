@@ -117,6 +117,11 @@ struct AppState {
     delay: *mut GtkWidget,
     max_runtime: *mut GtkWidget,
     stop_on_input: *mut GtkWidget,
+    macro_sequence: *mut GtkWidget,
+    macro_click_count: *mut GtkWidget,
+    macro_interval_min: *mut GtkWidget,
+    macro_interval_max: *mut GtkWidget,
+    macro_pause_ms: *mut GtkWidget,
     status: *mut GtkWidget,
     stats_label: *mut GtkWidget,
     start: *mut GtkWidget,
@@ -289,6 +294,40 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     let stop_on_input =
         gtk_check_button_new_with_label(c("Arresta al prossimo input fisico").as_ptr());
     gtk_box_append(card, stop_on_input);
+    let macro_sequence = gtk_entry_new();
+    gtk_editable_set_text(macro_sequence, c("").as_ptr());
+    row(
+        card,
+        "Macro (click:3@100,pause:500,click:1@50)",
+        macro_sequence,
+    );
+    let macro_click_count = gtk_spin_button_new_with_range(1.0, 10000000.0, 1.0);
+    gtk_spin_button_set_value(macro_click_count, 1.0);
+    row(card, "Click per passo", macro_click_count);
+    let macro_interval_min = gtk_spin_button_new_with_range(1.0, 60000.0, 1.0);
+    gtk_spin_button_set_value(macro_interval_min, 100.0);
+    row(card, "Intervallo passo minimo (ms)", macro_interval_min);
+    let macro_interval_max = gtk_spin_button_new_with_range(1.0, 60000.0, 1.0);
+    gtk_spin_button_set_value(macro_interval_max, 100.0);
+    row(card, "Intervallo passo massimo (ms)", macro_interval_max);
+    let macro_pause_ms = gtk_spin_button_new_with_range(0.0, 86400000.0, 100.0);
+    gtk_spin_button_set_value(macro_pause_ms, 500.0);
+    row(card, "Durata pausa (ms)", macro_pause_ms);
+    let macro_buttons = gtk_box_new(0, 8);
+    let add_macro_click = gtk_button_new_with_label(c("Aggiungi passo click").as_ptr());
+    let add_macro_pause = gtk_button_new_with_label(c("Aggiungi pausa").as_ptr());
+    let remove_macro_step = gtk_button_new_with_label(c("Rimuovi ultimo passo").as_ptr());
+    gtk_box_append(macro_buttons, add_macro_click);
+    gtk_box_append(macro_buttons, add_macro_pause);
+    gtk_box_append(macro_buttons, remove_macro_step);
+    gtk_box_append(card, macro_buttons);
+    gtk_box_append(
+        card,
+        label(
+            "Lascia vuoto per usare la modalità e l'intervallo standard.",
+            "subtitle",
+        ),
+    );
     let backends = [c("Automatico"), c("Wayland"), c("X11")];
     let backend_items = [
         backends[0].as_ptr(),
@@ -348,6 +387,11 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         delay,
         max_runtime,
         stop_on_input,
+        macro_sequence,
+        macro_click_count,
+        macro_interval_min,
+        macro_interval_max,
+        macro_pause_ms,
         status,
         stats_label,
         start,
@@ -371,6 +415,24 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     connect(save, "clicked", save_profile_button, state.cast());
     connect(duplicate, "clicked", duplicate_profile_button, state.cast());
     connect(history, "clicked", history_button, state.cast());
+    connect(
+        add_macro_click,
+        "clicked",
+        add_macro_click_step,
+        state.cast(),
+    );
+    connect(
+        add_macro_pause,
+        "clicked",
+        add_macro_pause_step,
+        state.cast(),
+    );
+    connect(
+        remove_macro_step,
+        "clicked",
+        remove_macro_step_clicked,
+        state.cast(),
+    );
     (*state).status_timer = g_timeout_add(200, Some(update_status), state.cast());
     let hotkey_status_worker = hotkey_status.clone();
     let hotkey_toggle_worker = hotkey_toggle.clone();
@@ -520,6 +582,16 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
     let delay_ms = gtk_spin_button_get_value_as_int(state.delay).max(0) as u64;
     let max_runtime_ms = gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64;
     let stop_on_input = gtk_check_button_get_active(state.stop_on_input) != 0;
+    let macro_text =
+        std::ffi::CStr::from_ptr(gtk_editable_get_text(state.macro_sequence)).to_string_lossy();
+    let macro_steps = match super::parse_macro(&macro_text) {
+        Ok(steps) => steps,
+        Err(error) => {
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Macro non valida: {error}").replace("{error}", &error);
+            return;
+        }
+    };
     *state.message.lock().unwrap() = "Connessione al backend…".into();
     let running = state.running.clone();
     let message = state.message.clone();
@@ -554,7 +626,7 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
                 delay_ms: 0,
                 max_runtime_ms,
                 stop_on_input,
-                macro_steps: Vec::new(),
+                macro_steps,
             };
             let result = if running.is_running() {
                 super::run_worker_with_stats(opts, &running, &stats)
@@ -586,6 +658,16 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
     let state = &*(data.cast::<AppState>());
     let path =
         std::ffi::CStr::from_ptr(gtk_editable_get_text(state.profile_path)).to_string_lossy();
+    let macro_text =
+        std::ffi::CStr::from_ptr(gtk_editable_get_text(state.macro_sequence)).to_string_lossy();
+    let macro_steps = match super::parse_macro(&macro_text) {
+        Ok(steps) => steps,
+        Err(error) => {
+            *state.message.lock().unwrap() =
+                crate::i18n::t("Macro non valida: {error}").replace("{error}", &error);
+            return;
+        }
+    };
     let opts = Options {
         interval_ms: gtk_spin_button_get_value_as_int(state.interval).max(1) as u64,
         interval_max_ms: gtk_spin_button_get_value_as_int(state.interval_max).max(1) as u64,
@@ -617,12 +699,52 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
         delay_ms: gtk_spin_button_get_value_as_int(state.delay).max(0) as u64,
         max_runtime_ms: gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64,
         stop_on_input: gtk_check_button_get_active(state.stop_on_input) != 0,
-        macro_steps: Vec::new(),
+        macro_steps,
     };
     *state.message.lock().unwrap() = match super::save_profile(&opts, &path) {
         Ok(()) => crate::i18n::t("Profilo salvato: {path}").replace("{path}", &path),
         Err(e) => crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string()),
     };
+}
+
+unsafe extern "C" fn add_macro_click_step(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let count = gtk_spin_button_get_value_as_int(state.macro_click_count).max(1);
+    let min = gtk_spin_button_get_value_as_int(state.macro_interval_min).max(1);
+    let max = gtk_spin_button_get_value_as_int(state.macro_interval_max).max(1);
+    if max < min {
+        *state.message.lock().unwrap() =
+            "L'intervallo macro massimo deve essere uguale o superiore al minimo.".into();
+        return;
+    }
+    append_macro_step(state.macro_sequence, &format!("click:{count}@{min}-{max}"));
+    *state.message.lock().unwrap() = "Passo click aggiunto alla macro.".into();
+}
+
+unsafe extern "C" fn add_macro_pause_step(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let duration = gtk_spin_button_get_value_as_int(state.macro_pause_ms).max(0);
+    append_macro_step(state.macro_sequence, &format!("pause:{duration}"));
+    *state.message.lock().unwrap() = "Pausa aggiunta alla macro.".into();
+}
+
+unsafe extern "C" fn remove_macro_step_clicked(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let current =
+        std::ffi::CStr::from_ptr(gtk_editable_get_text(state.macro_sequence)).to_string_lossy();
+    let shortened = current.rsplit_once(',').map_or("", |(head, _)| head);
+    gtk_editable_set_text(state.macro_sequence, c(shortened).as_ptr());
+    *state.message.lock().unwrap() = "Ultimo passo rimosso dalla macro.".into();
+}
+
+unsafe fn append_macro_step(entry: *mut GtkWidget, step: &str) {
+    let current = std::ffi::CStr::from_ptr(gtk_editable_get_text(entry)).to_string_lossy();
+    let value = if current.trim().is_empty() {
+        step.to_string()
+    } else {
+        format!("{current},{step}")
+    };
+    gtk_editable_set_text(entry, c(&value).as_ptr());
 }
 
 unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
@@ -690,6 +812,10 @@ unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
             gtk_spin_button_set_value(state.delay, opts.delay_ms as f64);
             gtk_spin_button_set_value(state.max_runtime, opts.max_runtime_ms as f64);
             gtk_check_button_set_active(state.stop_on_input, opts.stop_on_input as c_int);
+            gtk_editable_set_text(
+                state.macro_sequence,
+                c(&super::format_macro(&opts.macro_steps)).as_ptr(),
+            );
             *state.message.lock().unwrap() =
                 crate::i18n::t("Profilo caricato: {path}").replace("{path}", &path);
         }
