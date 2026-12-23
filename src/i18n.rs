@@ -320,6 +320,7 @@ fn translate_en(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "The maximum interval must be at least the minimum interval."
         }
+        "Inserisci il percorso di un file profilo." => "Enter a profile file path.",
         _ => return None,
     })
 }
@@ -400,6 +401,7 @@ fn translate_fr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "L’intervalle maximal doit être supérieur ou égal à l’intervalle minimal."
         }
+        "Inserisci il percorso di un file profilo." => "Entrez le chemin d’un fichier de profil.",
         _ => return None,
     })
 }
@@ -482,6 +484,7 @@ fn translate_de(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Das maximale Intervall muss mindestens so groß wie das minimale Intervall sein."
         }
+        "Inserisci il percorso di un file profilo." => "Geben Sie den Pfad einer Profildatei ein.",
         _ => return None,
     })
 }
@@ -562,6 +565,7 @@ fn translate_es(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "El intervalo máximo debe ser igual o superior al intervalo mínimo."
         }
+        "Inserisci il percorso di un file profilo." => "Introduce la ruta de un archivo de perfil.",
         _ => return None,
     })
 }
@@ -644,6 +648,9 @@ fn translate_pt(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "O intervalo máximo deve ser igual ou superior ao intervalo mínimo."
         }
+        "Inserisci il percorso di un file profilo." => {
+            "Introduza o caminho de um ficheiro de perfil."
+        }
         _ => return None,
     })
 }
@@ -724,6 +731,7 @@ fn translate_nl(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Het maximale interval moet minstens gelijk zijn aan het minimale interval."
         }
+        "Inserisci il percorso di un file profilo." => "Voer het pad van een profielbestand in.",
         _ => return None,
     })
 }
@@ -804,6 +812,7 @@ fn translate_pl(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksymalny interwał musi być równy lub większy od minimalnego."
         }
+        "Inserisci il percorso di un file profilo." => "Wpisz ścieżkę pliku profilu.",
         _ => return None,
     })
 }
@@ -884,6 +893,7 @@ fn translate_ro(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Intervalul maxim trebuie să fie egal sau mai mare decât intervalul minim."
         }
+        "Inserisci il percorso di un file profilo." => "Introduceți calea unui fișier de profil.",
         _ => return None,
     })
 }
@@ -964,6 +974,7 @@ fn translate_cs(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maximální interval musí být stejný nebo větší než minimální."
         }
+        "Inserisci il percorso di un file profilo." => "Zadejte cestu k souboru profilu.",
         _ => return None,
     })
 }
@@ -1044,6 +1055,7 @@ fn translate_sk(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maximálny interval musí byť rovnaký alebo väčší ako minimálny."
         }
+        "Inserisci il percorso di un file profilo." => "Zadajte cestu k súboru profilu.",
         _ => return None,
     })
 }
@@ -1128,6 +1140,7 @@ fn translate_hu(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "A maximális időköznek nagyobbnak vagy egyenlőnek kell lennie a minimálisnál."
         }
+        "Inserisci il percorso di un file profilo." => "Adja meg a profilfájl elérési útját.",
         _ => return None,
     })
 }
@@ -1210,6 +1223,7 @@ fn translate_sv(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Det maximala intervallet måste vara minst lika stort som det minimala."
         }
+        "Inserisci il percorso di un file profilo." => "Ange sökvägen till en profilfil.",
         _ => return None,
     })
 }
@@ -1290,6 +1304,7 @@ fn translate_no(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimalt intervall må være minst like stort som minimalt intervall."
         }
+        "Inserisci il percorso di un file profilo." => "Skriv inn banen til en profilfil.",
         _ => return None,
     })
 }
@@ -1370,6 +1385,7 @@ fn translate_da(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimumintervallet skal være mindst lige så stort som minimumsintervallet."
         }
+        "Inserisci il percorso di un file profilo." => "Indtast stien til en profilfil.",
         _ => return None,
     })
 }
@@ -1452,6 +1468,7 @@ fn translate_fi(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Enimmäisvälin on oltava vähintään yhtä suuri kuin vähimmäisvälin."
         }
+        "Inserisci il percorso di un file profilo." => "Anna profiilitiedoston polku.",
         _ => return None,
     })
 }
@@ -1532,6 +1549,7 @@ fn translate_ca(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "L’interval màxim ha de ser igual o superior a l’interval mínim."
         }
+        "Inserisci il percorso di un file profilo." => "Introdueix el camí d’un fitxer de perfil.",
         _ => return None,
     })
 }
@@ -1612,6 +1630,7 @@ fn translate_hr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimalni interval mora biti jednak ili veći od minimalnog."
         }
+        "Inserisci il percorso di un file profilo." => "Unesite putanju datoteke profila.",
         _ => return None,
     })
 }
@@ -1690,6 +1709,7 @@ fn translate_tr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimum aralık minimum aralığa eşit veya daha büyük olmalıdır."
         }
+        "Inserisci il percorso di un file profilo." => "Bir profil dosyasının yolunu girin.",
         _ => return None,
     })
 }
@@ -1769,6 +1789,9 @@ fn translate_el(it: &str) -> Option<&'static str> {
         "Avvio..." => "Εκκίνηση...",
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Το μέγιστο διάστημα πρέπει να είναι ίσο ή μεγαλύτερο από το ελάχιστο."
+        }
+        "Inserisci il percorso di un file profilo." => {
+            "Εισαγάγετε τη διαδρομή ενός αρχείου προφίλ."
         }
         _ => return None,
     })
@@ -1850,6 +1873,7 @@ fn translate_ru(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максимальный интервал должен быть не меньше минимального."
         }
+        "Inserisci il percorso di un file profilo." => "Введите путь к файлу профиля.",
         _ => return None,
     })
 }
@@ -1930,6 +1954,7 @@ fn translate_uk(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максимальний інтервал має бути не меншим за мінімальний."
         }
+        "Inserisci il percorso di un file profilo." => "Введіть шлях до файлу профілю.",
         _ => return None,
     })
 }
@@ -2010,6 +2035,7 @@ fn translate_bg(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максималният интервал трябва да е равен или по-голям от минималния."
         }
+        "Inserisci il percorso di un file profilo." => "Въведете път до профилен файл.",
         _ => return None,
     })
 }
@@ -2090,6 +2116,9 @@ fn translate_ja(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大間隔は最小間隔以上である必要があります。"
         }
+        "Inserisci il percorso di un file profilo." => {
+            "プロファイルファイルのパスを入力してください。"
+        }
         _ => return None,
     })
 }
@@ -2168,6 +2197,7 @@ fn translate_ko(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "최대 간격은 최소 간격보다 크거나 같아야 합니다."
         }
+        "Inserisci il percorso di un file profilo." => "프로필 파일 경로를 입력하세요.",
         _ => return None,
     })
 }
@@ -2246,6 +2276,7 @@ fn translate_zh_cn(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大间隔必须大于或等于最小间隔。"
         }
+        "Inserisci il percorso di un file profilo." => "请输入配置文件路径。",
         _ => return None,
     })
 }
@@ -2324,6 +2355,7 @@ fn translate_zh_tw(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大間隔必須大於或等於最小間隔。"
         }
+        "Inserisci il percorso di un file profilo." => "請輸入設定檔路徑。",
         _ => return None,
     })
 }
@@ -2363,7 +2395,7 @@ mod tests {
         Language::TraditionalChinese,
     ];
 
-    const UI_KEYS: [&str; 66] = [
+    const UI_KEYS: [&str; 67] = [
         "Impostazioni · AutoClick",
         "Controllo semplice, click precisi.",
         "Pronto",
@@ -2430,6 +2462,7 @@ mod tests {
         "Inserisci un intervallo valido (minimo 1 ms).",
         "Avvio...",
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        "Inserisci il percorso di un file profilo.",
     ];
 
     #[test]

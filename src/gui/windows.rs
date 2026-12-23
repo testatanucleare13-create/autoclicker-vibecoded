@@ -23,6 +23,9 @@ const WM_DESTROY: u32 = 2;
 const WM_CLOSE: u32 = 0x0010;
 const WM_COMMAND: u32 = 0x0111;
 const WM_TIMER: u32 = 0x0113;
+const WM_CTLCOLORSTATIC: u32 = 0x0138;
+const TRANSPARENT: i32 = 1;
+const COLOR_BTNFACE: i32 = 15;
 const CB_ADDSTRING: u32 = 0x0143;
 const CB_SETCURSEL: u32 = 0x014e;
 const CB_GETCURSEL: u32 = 0x0147;
@@ -79,10 +82,13 @@ struct App {
     y: Hwnd,
     hold: Hwnd,
     status: Hwnd,
+    error_label: Hwnd,
     stats: Hwnd,
     start: Hwnd,
     running: Arc<RunControl>,
     message: Arc<Mutex<String>>,
+    last_error: Arc<Mutex<Option<String>>>,
+    displayed_error: Option<String>,
     runtime_stats: Arc<RuntimeStats>,
     worker: Option<thread::JoinHandle<()>>,
 }
@@ -147,6 +153,13 @@ unsafe extern "system" {
     fn SendMessageW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
     fn SetTimer(hwnd: Hwnd, id: usize, interval: u32, callback: *const c_void) -> usize;
     fn KillTimer(hwnd: Hwnd, id: usize) -> i32;
+    fn InvalidateRect(hwnd: Hwnd, rect: *const c_void, erase: i32) -> i32;
+    fn GetSysColorBrush(index: i32) -> Hwnd;
+}
+#[link(name = "gdi32")]
+unsafe extern "system" {
+    fn SetTextColor(hdc: *mut c_void, color: u32) -> u32;
+    fn SetBkMode(hdc: *mut c_void, mode: i32) -> i32;
 }
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -407,6 +420,7 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 ID_START,
                 instance,
             );
+            let error_label = control(hwnd, "STATIC", "", 0, 30, 533, 410, 34, 12, instance);
             let state = App {
                 hwnd,
                 interval,
@@ -418,10 +432,13 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 y,
                 hold,
                 status,
+                error_label,
                 stats,
                 start,
                 running: Arc::new(RunControl::new()),
                 message: Arc::new(Mutex::new("Pronto".into())),
+                last_error: Arc::new(Mutex::new(None)),
+                displayed_error: None,
                 runtime_stats: Arc::new(RuntimeStats::default()),
                 worker: None,
             };
@@ -450,8 +467,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             let interval = read_number(state.interval);
             let count = read_number(state.count);
             if interval == 0 {
-                *state.message.lock().unwrap() =
-                    "Inserisci un intervallo valido (minimo 1 ms).".into();
+                let err = crate::i18n::t("Inserisci un intervallo valido (minimo 1 ms).");
+                *state.message.lock().unwrap() = err.clone();
+                *state.last_error.lock().unwrap() = Some(err);
                 return 0;
             }
             let button = SendMessageW(state.button, CB_GETCURSEL, 0, 0) as u32 + 1;
@@ -474,9 +492,11 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             }
             let prev_worker = state.worker.take();
             state.runtime_stats.reset();
+            *state.last_error.lock().unwrap() = None;
             *state.message.lock().unwrap() = "Avvio...".into();
             let running = state.running.clone();
             let message = state.message.clone();
+            let last_error = state.last_error.clone();
             let runtime_stats = state.runtime_stats.clone();
             drop(guard);
             if let Some(worker) = prev_worker {
@@ -509,8 +529,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                         }
                         Ok(()) => *message.lock().unwrap() = "Fermato".into(),
                         Err(e) => {
-                            *message.lock().unwrap() =
-                                crate::i18n::t("Errore: {error}").replace("{error}", &e)
+                            let err = crate::i18n::t("Errore: {error}").replace("{error}", &e);
+                            *message.lock().unwrap() = err.clone();
+                            *last_error.lock().unwrap() = Some(err);
                         }
                     }
                     super::record_session(&runtime_stats);
@@ -528,8 +549,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 Err(_) => {
                     running.finish();
                     if let Some(state) = app().lock().unwrap().as_mut() {
-                        *state.message.lock().unwrap() =
-                            "Impossibile avviare il thread dei click.".into();
+                        let err = crate::i18n::t("Impossibile avviare il thread dei click.");
+                        *state.message.lock().unwrap() = err.clone();
+                        *state.last_error.lock().unwrap() = Some(err);
                     }
                 }
             }
@@ -543,8 +565,30 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             }
             0
         }
+        WM_CTLCOLORSTATIC => {
+            if let Some(state) = app().lock().unwrap().as_ref()
+                && lp as Hwnd == state.error_label
+            {
+                SetTextColor(wp as *mut c_void, 0x001823b4);
+                SetBkMode(wp as *mut c_void, TRANSPARENT);
+                return GetSysColorBrush(COLOR_BTNFACE) as isize;
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
         WM_TIMER => {
-            if let Some(state) = app().lock().unwrap().as_ref() {
+            if let Some(state) = app().lock().unwrap().as_mut() {
+                let current_error = state.last_error.lock().unwrap().clone();
+                if state.displayed_error != current_error {
+                    let text: Vec<u16> = current_error
+                        .as_deref()
+                        .unwrap_or("")
+                        .encode_utf16()
+                        .chain(Some(0))
+                        .collect();
+                    SetWindowTextW(state.error_label, text.as_ptr());
+                    InvalidateRect(state.error_label, ptr::null(), 1);
+                    state.displayed_error = current_error;
+                }
                 let status = state.message.lock().unwrap().clone();
                 SetWindowTextW(state.status, wide(&status).as_ptr());
                 let clicks = state.runtime_stats.clicks.load(Ordering::Relaxed);
