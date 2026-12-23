@@ -87,6 +87,7 @@ jobs:
           release: "14.3"
           prepare: pkg install -y rust libXtst
           run: |
+            export RUSTFLAGS="-L/usr/local/lib"
             cargo test
             cargo build --release
 
@@ -112,7 +113,7 @@ jobs:
         uses: vmactions/netbsd-vm@v1
         with:
           release: "10.1"
-          prepare: /usr/sbin/pkg_add -u rust libXtst
+          prepare: /usr/sbin/pkg_add -u rust
           run: |
             export RUSTFLAGS="-L/usr/X11R7/lib"
             cargo test
