@@ -335,6 +335,18 @@ pub fn t(it: &str) -> String {
             "Enter a valid interval (minimum 1 ms)."
         }
         (Language::English, "Avvio...") => "Starting...",
+        (
+            Language::English,
+            "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        ) => "The maximum interval must be at least the minimum interval.",
+        (
+            Language::French,
+            "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        ) => "L’intervalle maximal doit être supérieur ou égal à l’intervalle minimal.",
+        (
+            Language::German,
+            "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        ) => "Das maximale Intervall muss mindestens so groß wie das minimale Intervall sein.",
         (Language::French, "Click: 0  ·  Tempo: 00:00  ·  Media: 0,0/s  ·  Backend: —") => {
             "Clics : 0 · Temps : 00:00 · Fréquence : 0,0/s · Moteur : —"
         }

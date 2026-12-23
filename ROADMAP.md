@@ -64,6 +64,8 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [ ] Miglioramento della gestione degli errori nella GUI.
 - [ ] Validazione dei parametri.
 
+Nota avanzamento: il limite `max_runtime_ms` ora limita anche le attese interne di HOLD e doppio click; test dedicati verificano il rilascio del pulsante e l'omissione del secondo click oltre la scadenza.
+
 Criterio di completamento:
 L'utente può configurare, salvare e riutilizzare facilmente le proprie automazioni.
 

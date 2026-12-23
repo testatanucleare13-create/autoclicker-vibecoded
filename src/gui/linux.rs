@@ -478,6 +478,14 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
         *state.message.lock().unwrap() = "Arresto in corso…".into();
         return;
     }
+    let interval = gtk_spin_button_get_value_as_int(state.interval);
+    let interval_max = gtk_spin_button_get_value_as_int(state.interval_max);
+    if interval < 1 || interval_max < interval {
+        *state.message.lock().unwrap() = crate::i18n::t(
+            "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        );
+        return;
+    }
     if !state.running.start() {
         return;
     }
@@ -485,9 +493,8 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
         let _ = worker.join();
     }
     state.stats.reset();
-    let interval = gtk_spin_button_get_value_as_int(state.interval).max(1) as u64;
-    let interval_max =
-        gtk_spin_button_get_value_as_int(state.interval_max).max(interval as i32) as u64;
+    let interval = interval as u64;
+    let interval_max = interval_max as u64;
     let count = gtk_spin_button_get_value_as_int(state.count).max(0) as u64;
     let button = gtk_drop_down_get_selected(state.button) + 1;
     let backend = match gtk_drop_down_get_selected(state.backend) {

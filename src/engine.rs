@@ -88,7 +88,9 @@ impl RunControl {
     }
 
     pub(crate) fn wait_for(&self, duration: Duration, mode: TimerMode) -> bool {
-        self.wait_until(Instant::now() + duration, mode)
+        Instant::now()
+            .checked_add(duration)
+            .is_some_and(|deadline| self.wait_until(deadline, mode))
     }
 
     pub(crate) fn wait_until(&self, deadline: Instant, mode: TimerMode) -> bool {
@@ -364,6 +366,19 @@ fn timed_event<T>(
     result
 }
 
+fn wait_with_runtime_limit(
+    running: &RunControl,
+    duration: Duration,
+    runtime_end: Option<Instant>,
+    mode: TimerMode,
+) -> bool {
+    let Some(deadline) = Instant::now().checked_add(duration) else {
+        return false;
+    };
+    let wake_at = runtime_end.map_or(deadline, |end| deadline.min(end));
+    running.wait_until(wake_at, mode) && wake_at == deadline
+}
+
 pub(crate) fn run<B: InputBackend>(
     opts: Options,
     running: &RunControl,
@@ -371,13 +386,33 @@ pub(crate) fn run<B: InputBackend>(
     clicker: &mut B,
     started: Instant,
 ) -> Result<(), String> {
-    let delay_end = Instant::now() + Duration::from_millis(opts.delay_ms);
+    let delay_end = Instant::now()
+        .checked_add(Duration::from_millis(opts.delay_ms))
+        .ok_or_else(|| "ritardo di avvio troppo grande per il timer di sistema".to_string())?;
     if opts.delay_ms > 0 && !running.wait_until(delay_end, TimerMode::Balanced) {
         return Ok(());
     }
-    let runtime_end = (opts.max_runtime_ms != 0).then(|| {
-        started + Duration::from_millis(opts.delay_ms.saturating_add(opts.max_runtime_ms))
-    });
+    let runtime_end = if opts.max_runtime_ms != 0 {
+        let total_ms = opts
+            .delay_ms
+            .checked_add(opts.max_runtime_ms)
+            .ok_or_else(|| "durata massima complessiva troppo grande".to_string())?;
+        Some(
+            started
+                .checked_add(Duration::from_millis(total_ms))
+                .ok_or_else(|| {
+                    "durata massima troppo grande per il timer di sistema".to_string()
+                })?,
+        )
+    } else {
+        None
+    };
+    started
+        .checked_add(Duration::from_millis(opts.hold_ms))
+        .ok_or_else(|| "durata HOLD troppo grande per il timer di sistema".to_string())?;
+    started
+        .checked_add(Duration::from_millis(opts.interval_max_ms))
+        .ok_or_else(|| "intervallo troppo grande per il timer di sistema".to_string())?;
     let mut deadline = Instant::now();
     let mut sent = 0u64;
 
@@ -410,7 +445,12 @@ pub(crate) fn run<B: InputBackend>(
             ClickMode::Double => {
                 press_and_release(stats, clicker, opts.button, || {})?;
                 stats.clicks.fetch_add(1, Ordering::Relaxed);
-                if !running.wait_for(Duration::from_millis(50), opts.timer_mode) {
+                if !wait_with_runtime_limit(
+                    running,
+                    Duration::from_millis(50),
+                    runtime_end,
+                    opts.timer_mode,
+                ) {
                     break;
                 }
                 press_and_release(stats, clicker, opts.button, || {})?;
@@ -418,8 +458,12 @@ pub(crate) fn run<B: InputBackend>(
             }
             ClickMode::Hold => {
                 press_and_release(stats, clicker, opts.button, || {
-                    let until = Instant::now() + Duration::from_millis(opts.hold_ms);
-                    running.wait_until(until, opts.timer_mode);
+                    wait_with_runtime_limit(
+                        running,
+                        Duration::from_millis(opts.hold_ms),
+                        runtime_end,
+                        opts.timer_mode,
+                    );
                 })?;
                 stats.clicks.fetch_add(1, Ordering::Relaxed);
             }
@@ -432,7 +476,9 @@ pub(crate) fn run<B: InputBackend>(
         sent += 1;
         let interval =
             Duration::from_millis(random_between(opts.interval_ms, opts.interval_max_ms));
-        deadline += interval;
+        deadline = deadline
+            .checked_add(interval)
+            .ok_or_else(|| "scadenza click troppo grande per il timer di sistema".to_string())?;
         let now = Instant::now();
         if deadline <= now {
             deadline = now + interval;
@@ -641,6 +687,93 @@ mod tests {
         control.finish();
         assert_eq!((backend.presses, backend.releases), (2, 2));
         assert_eq!(stats.clicks.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn maximum_runtime_limits_hold_and_still_releases_button() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 0,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Hold,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 500,
+            delay_ms: 0,
+            max_runtime_ms: 40,
+            stop_on_input: false,
+        };
+        let started = Instant::now();
+        run(options, &control, &stats, &mut backend, started).unwrap();
+        control.finish();
+        assert!(started.elapsed() < Duration::from_millis(200));
+        assert_eq!((backend.presses, backend.releases), (1, 1));
+    }
+
+    #[test]
+    fn maximum_runtime_prevents_second_click_after_double_click_gap() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 0,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Double,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 1,
+            delay_ms: 0,
+            max_runtime_ms: 20,
+            stop_on_input: false,
+        };
+        let started = Instant::now();
+        run(options, &control, &stats, &mut backend, started).unwrap();
+        control.finish();
+        assert!(started.elapsed() < Duration::from_millis(200));
+        assert_eq!((backend.presses, backend.releases), (1, 1));
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn unrepresentable_deadlines_return_errors_without_panicking() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: u64::MAX,
+            count: 1,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Single,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 1,
+            delay_ms: 1,
+            max_runtime_ms: u64::MAX,
+            stop_on_input: false,
+        };
+        let result = run(options, &control, &stats, &mut backend, Instant::now());
+        control.finish();
+        assert!(result.unwrap_err().contains("durata massima complessiva"));
+        assert_eq!(backend.presses, 0);
     }
 
     #[test]
