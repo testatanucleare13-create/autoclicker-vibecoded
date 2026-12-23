@@ -345,9 +345,17 @@ fn load_profile(opts: &mut Options, path: &str) -> Result<(), String> {
     validate_options(opts)
 }
 
-fn validate_options(opts: &Options) -> Result<(), String> {
+const MAX_INTERVAL_MS: u64 = 86_400_000;
+const MAX_HOLD_MS: u64 = 3_600_000;
+const MAX_DELAY_MS: u64 = 3_600_000;
+const MAX_RUNTIME_MS: u64 = 86_400_000;
+
+pub(crate) fn validate_options(opts: &Options) -> Result<(), String> {
     if opts.interval_ms == 0 {
         return Err("l'intervallo minimo deve essere almeno 1 ms".into());
+    }
+    if opts.interval_ms > MAX_INTERVAL_MS || opts.interval_max_ms > MAX_INTERVAL_MS {
+        return Err("l'intervallo non può superare 86400000 ms (24 ore)".into());
     }
     if opts.interval_max_ms < opts.interval_ms {
         return Err("l'intervallo massimo non può essere inferiore al minimo".into());
@@ -360,6 +368,47 @@ fn validate_options(opts: &Options) -> Result<(), String> {
     }
     if opts.points.iter().any(|point| point.x < 0 || point.y < 0) {
         return Err("le coordinate dei punti devono essere >= 0".into());
+    }
+    if matches!(opts.mode, ClickMode::Hold) && opts.hold_ms == 0 {
+        return Err("la durata HOLD deve essere almeno 1 ms".into());
+    }
+    if opts.hold_ms > MAX_HOLD_MS {
+        return Err("la durata HOLD non può superare 3600000 ms (1 ora)".into());
+    }
+    if opts.delay_ms > MAX_DELAY_MS {
+        return Err("il ritardo di avvio non può superare 3600000 ms (1 ora)".into());
+    }
+    if opts.max_runtime_ms > MAX_RUNTIME_MS {
+        return Err("la durata massima non può superare 86400000 ms (24 ore)".into());
+    }
+    for step in &opts.macro_steps {
+        match *step {
+            MacroStep::Click {
+                count,
+                interval_min_ms,
+                interval_max_ms,
+            } => {
+                if count == 0 {
+                    return Err(
+                        "il numero di click di un passo macro deve essere maggiore di zero".into(),
+                    );
+                }
+                if interval_min_ms == 0 || interval_max_ms < interval_min_ms {
+                    return Err(
+                        "intervallo macro non valido: usa valori positivi e massimo >= minimo"
+                            .into(),
+                    );
+                }
+                if interval_max_ms > MAX_INTERVAL_MS {
+                    return Err("l'intervallo macro non può superare 86400000 ms (24 ore)".into());
+                }
+            }
+            MacroStep::Pause { duration_ms } => {
+                if duration_ms > MAX_DELAY_MS {
+                    return Err("la pausa macro non può superare 3600000 ms (1 ora)".into());
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -607,9 +656,6 @@ fn parse_options_from(
             _ => return Err(format!("opzione sconosciuta: {arg}")),
         }
     }
-    if opts.interval_ms == 0 {
-        return Err("intervallo minimo 1 ms".into());
-    }
     if opts.interval_max_ms < opts.interval_ms {
         opts.interval_max_ms = opts.interval_ms;
     }
@@ -619,6 +665,7 @@ fn parse_options_from(
     if opts.position as u8 == ClickPosition::Fixed as u8 && (opts.x < 0 || opts.y < 0) {
         return Err("le coordinate fisse devono essere >= 0".into());
     }
+    validate_options(&opts)?;
     let export_only = export_path.is_some();
     if let Some(path) = export_path {
         save_profile(&opts, &path)?;
@@ -1117,5 +1164,33 @@ mod profile_tests {
             assert!(load_profile(&mut sample_options(), path.to_str().unwrap()).is_err());
             std::fs::remove_file(path).unwrap();
         }
+    }
+
+    #[test]
+    fn validate_options_enforces_bounds_and_mode_constraints() {
+        assert!(validate_options(&sample_options()).is_ok());
+
+        let mut zero_hold = sample_options();
+        zero_hold.mode = ClickMode::Hold;
+        zero_hold.hold_ms = 0;
+        assert!(validate_options(&zero_hold).is_err());
+
+        let mut excessive_interval = sample_options();
+        excessive_interval.interval_ms = MAX_INTERVAL_MS + 1;
+        excessive_interval.interval_max_ms = MAX_INTERVAL_MS + 1;
+        assert!(validate_options(&excessive_interval).is_err());
+
+        let mut excessive_delay = sample_options();
+        excessive_delay.delay_ms = MAX_DELAY_MS + 1;
+        assert!(validate_options(&excessive_delay).is_err());
+
+        let mut excessive_runtime = sample_options();
+        excessive_runtime.max_runtime_ms = MAX_RUNTIME_MS + 1;
+        assert!(validate_options(&excessive_runtime).is_err());
+
+        let mut negative_coords = sample_options();
+        negative_coords.position = ClickPosition::Fixed;
+        negative_coords.x = -1;
+        assert!(validate_options(&negative_coords).is_err());
     }
 }

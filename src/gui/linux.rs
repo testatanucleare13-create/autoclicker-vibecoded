@@ -617,14 +617,6 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
         *state.last_error.lock().unwrap() = Some(err);
         return;
     }
-    if !state.running.start() {
-        return;
-    }
-    *state.last_error.lock().unwrap() = None;
-    if let Some(worker) = state.worker.lock().unwrap().take() {
-        let _ = worker.join();
-    }
-    state.stats.reset();
     let interval = interval as u64;
     let interval_max = interval_max as u64;
     let count = gtk_spin_button_get_value_as_int(state.count).max(0) as u64;
@@ -651,7 +643,7 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
     };
     let x = gtk_spin_button_get_value_as_int(state.x);
     let y = gtk_spin_button_get_value_as_int(state.y);
-    let hold_ms = gtk_spin_button_get_value_as_int(state.hold).max(1) as u64;
+    let hold_ms = gtk_spin_button_get_value_as_int(state.hold).max(0) as u64;
     let delay_ms = gtk_spin_button_get_value_as_int(state.delay).max(0) as u64;
     let max_runtime_ms = gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64;
     let stop_on_input = gtk_check_button_get_active(state.stop_on_input) != 0;
@@ -680,6 +672,40 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
             return;
         }
     };
+    let opts = Options {
+        interval_ms: interval,
+        interval_max_ms: interval_max,
+        count,
+        button,
+        backend,
+        mode,
+        timer_mode,
+        position,
+        x,
+        y,
+        hold_ms,
+        delay_ms: 0,
+        max_runtime_ms,
+        stop_on_input,
+        points,
+        macro_steps: Vec::new(),
+    };
+    let mut opts = opts;
+    opts.macro_steps = macro_steps;
+    let mut validation_opts = opts.clone();
+    validation_opts.delay_ms = delay_ms;
+    if let Err(err) = super::validate_options(&validation_opts) {
+        *state.message.lock().unwrap() = err;
+        return;
+    }
+    if !state.running.start() {
+        return;
+    }
+    if let Some(worker) = state.worker.lock().unwrap().take() {
+        let _ = worker.join();
+    }
+    state.stats.reset();
+    *state.last_error.lock().unwrap() = None;
     *state.message.lock().unwrap() = "Connessione al backend…".into();
     let running = state.running.clone();
     let message = state.message.clone();
@@ -700,24 +726,6 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
                     break;
                 }
             }
-            let opts = Options {
-                interval_ms: interval,
-                interval_max_ms: interval_max,
-                count,
-                button,
-                backend,
-                mode,
-                timer_mode,
-                position,
-                x,
-                y,
-                hold_ms,
-                delay_ms: 0,
-                max_runtime_ms,
-                stop_on_input,
-                points,
-                macro_steps,
-            };
             let result = if running.is_running() {
                 super::run_worker_with_stats(opts, &running, &stats)
             } else {
@@ -830,7 +838,7 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
         },
         x: gtk_spin_button_get_value_as_int(state.x),
         y: gtk_spin_button_get_value_as_int(state.y),
-        hold_ms: gtk_spin_button_get_value_as_int(state.hold).max(1) as u64,
+        hold_ms: gtk_spin_button_get_value_as_int(state.hold).max(0) as u64,
         delay_ms: gtk_spin_button_get_value_as_int(state.delay).max(0) as u64,
         max_runtime_ms: gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64,
         stop_on_input: gtk_check_button_get_active(state.stop_on_input) != 0,
