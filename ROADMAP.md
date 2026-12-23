@@ -62,7 +62,7 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [ ] Importazione ed esportazione dei profili.
 - [ ] Indicatore visivo dello stato del motore.
 - [ ] Miglioramento della gestione degli errori nella GUI.
-- [ ] Validazione dei parametri.
+- [~] Validazione dei parametri: `validate_options` estesa con limiti massimi sicuri (`MAX_INTERVAL_MS`, `MAX_HOLD_MS`, `MAX_DELAY_MS`, `MAX_RUNTIME_MS`), controllo `hold_ms >= 1` in modalità Hold, validazione macro e riuso condiviso in CLI, profili, GUI GTK4 e GUI Win32 (lettura numerica rigorosa); restano da verificare le GUI a runtime su Linux e Windows.
 
 Nota avanzamento: il limite `max_runtime_ms` ora limita anche le attese interne di HOLD e doppio click; test dedicati verificano il rilascio del pulsante e l'omissione del secondo click oltre la scadenza.
 

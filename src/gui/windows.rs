@@ -447,13 +447,20 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
             }
-            let interval = read_number(state.interval);
-            let count = read_number(state.count);
-            if interval == 0 {
-                *state.message.lock().unwrap() =
-                    "Inserisci un intervallo valido (minimo 1 ms).".into();
-                return 0;
-            }
+            let interval = match read_u64_field(state.interval, "Intervallo") {
+                Ok(v) => v,
+                Err(err) => {
+                    *state.message.lock().unwrap() = err;
+                    return 0;
+                }
+            };
+            let count = match read_u64_field(state.count, "Numero di operazioni") {
+                Ok(v) => v,
+                Err(err) => {
+                    *state.message.lock().unwrap() = err;
+                    return 0;
+                }
+            };
             let button = SendMessageW(state.button, CB_GETCURSEL, 0, 0) as u32 + 1;
             let mode = match SendMessageW(state.mode, CB_GETCURSEL, 0, 0) {
                 1 => ClickMode::Double,
@@ -465,9 +472,48 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             } else {
                 ClickPosition::Current
             };
-            let x = read_number(state.x).min(i32::MAX as u64) as i32;
-            let y = read_number(state.y).min(i32::MAX as u64) as i32;
-            let hold_ms = read_number(state.hold).max(1);
+            let x = match read_i32_field(state.x, "Coordinata X") {
+                Ok(v) => v,
+                Err(err) => {
+                    *state.message.lock().unwrap() = err;
+                    return 0;
+                }
+            };
+            let y = match read_i32_field(state.y, "Coordinata Y") {
+                Ok(v) => v,
+                Err(err) => {
+                    *state.message.lock().unwrap() = err;
+                    return 0;
+                }
+            };
+            let hold_ms = match read_u64_field(state.hold, "Durata pressione") {
+                Ok(v) => v,
+                Err(err) => {
+                    *state.message.lock().unwrap() = err;
+                    return 0;
+                }
+            };
+            let opts = Options {
+                interval_ms: interval,
+                interval_max_ms: interval,
+                count,
+                button,
+                backend: Backend::Windows,
+                mode,
+                timer_mode: TimerMode::Balanced,
+                position,
+                x,
+                y,
+                hold_ms,
+                delay_ms: 0,
+                max_runtime_ms: 0,
+                stop_on_input: false,
+                macro_steps: Vec::new(),
+            };
+            if let Err(err) = super::validate_options(&opts) {
+                *state.message.lock().unwrap() = err;
+                return 0;
+            }
             if !state.running.start() {
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
@@ -486,23 +532,6 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             let spawned = thread::Builder::new()
                 .name("autoclicker-input".into())
                 .spawn(move || {
-                    let opts = Options {
-                        interval_ms: interval,
-                        interval_max_ms: interval,
-                        count,
-                        button,
-                        backend: Backend::Windows,
-                        mode,
-                        timer_mode: TimerMode::Balanced,
-                        position,
-                        x,
-                        y,
-                        hold_ms,
-                        delay_ms: 0,
-                        max_runtime_ms: 0,
-                        stop_on_input: false,
-                        macro_steps: Vec::new(),
-                    };
                     match super::run_worker_with_stats(opts, &worker_running, &runtime_stats) {
                         Ok(()) if worker_running.is_running() => {
                             *message.lock().unwrap() = "Completato".into()
@@ -589,12 +618,22 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
         _ => DefWindowProcW(hwnd, msg, wp, lp),
     }
 }
-unsafe fn read_number(hwnd: Hwnd) -> u64 {
+unsafe fn read_u64_field(hwnd: Hwnd, field_name: &str) -> Result<u64, String> {
     let mut buffer = [0u16; 64];
     let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
-    String::from_utf16_lossy(&buffer[..len.max(0) as usize])
-        .parse()
-        .unwrap_or(0)
+    let raw = String::from_utf16_lossy(&buffer[..len.max(0) as usize]);
+    raw.trim()
+        .parse::<u64>()
+        .map_err(|_| format!("{field_name}: inserisci un numero intero >= 0"))
+}
+
+unsafe fn read_i32_field(hwnd: Hwnd, field_name: &str) -> Result<i32, String> {
+    let mut buffer = [0u16; 64];
+    let len = GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32);
+    let raw = String::from_utf16_lossy(&buffer[..len.max(0) as usize]);
+    raw.trim()
+        .parse::<i32>()
+        .map_err(|_| format!("{field_name}: inserisci un numero intero valido"))
 }
 
 pub fn launch() {
