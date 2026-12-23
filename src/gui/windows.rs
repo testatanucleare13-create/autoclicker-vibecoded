@@ -35,6 +35,7 @@ const ID_X: usize = 106;
 const ID_Y: usize = 107;
 const ID_HOLD: usize = 108;
 const ID_LANGUAGE: usize = 109;
+const TIMER_ID: usize = 1;
 const IMAGE_ICON: u32 = 1;
 const LR_LOADFROMFILE: u32 = 0x0010;
 
@@ -89,6 +90,19 @@ static APP: OnceLock<Mutex<Option<App>>> = OnceLock::new();
 fn app() -> &'static Mutex<Option<App>> {
     APP.get_or_init(|| Mutex::new(None))
 }
+fn stop_and_join_worker() {
+    let (running, worker) = {
+        let mut guard = app().lock().unwrap();
+        let Some(state) = guard.as_mut() else {
+            return;
+        };
+        (state.running.clone(), state.worker.take())
+    };
+    running.stop();
+    if let Some(worker) = worker {
+        let _ = worker.join();
+    }
+}
 fn wide(s: &str) -> Vec<u16> {
     crate::i18n::t(s).encode_utf16().chain(Some(0)).collect()
 }
@@ -131,6 +145,7 @@ unsafe extern "system" {
     fn GetWindowTextW(hwnd: Hwnd, text: *mut u16, max: i32) -> i32;
     fn SendMessageW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
     fn SetTimer(hwnd: Hwnd, id: usize, interval: u32, callback: *const c_void) -> usize;
+    fn KillTimer(hwnd: Hwnd, id: usize) -> i32;
 }
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -419,12 +434,13 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 worker: None,
             };
             *app().lock().unwrap() = Some(state);
-            SetTimer(hwnd, 1, 200, ptr::null());
+            SetTimer(hwnd, TIMER_ID, 200, ptr::null());
             0
         }
         WM_COMMAND if (wp & 0xffff) == ID_LANGUAGE && (wp >> 16) & 0xffff == 1 => {
             let index = SendMessageW(lp as Hwnd, CB_GETCURSEL, 0, 0);
             if index >= 0 {
+                stop_and_join_worker();
                 crate::i18n::restart_for_language(index as usize);
             }
             0
@@ -464,15 +480,17 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
             }
-            if let Some(worker) = state.worker.take() {
-                let _ = worker.join();
-            }
+            let prev_worker = state.worker.take();
             state.runtime_stats.reset();
             *state.message.lock().unwrap() = "Avvio...".into();
             let running = state.running.clone();
             let message = state.message.clone();
             let runtime_stats = state.runtime_stats.clone();
             drop(guard);
+            if let Some(worker) = prev_worker {
+                let _ = worker.join();
+            }
+            let worker_running = running.clone();
             let spawned = thread::Builder::new()
                 .name("autoclicker-input".into())
                 .spawn(move || {
@@ -491,22 +509,30 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                         delay_ms: 0,
                         max_runtime_ms: 0,
                         stop_on_input: false,
+                        macro_steps: Vec::new(),
                     };
-                    match super::run_worker_with_stats(opts, &running, &runtime_stats) {
-                        Ok(()) if running.is_running() => {
+                    match super::run_worker_with_stats(opts, &worker_running, &runtime_stats) {
+                        Ok(()) if worker_running.is_running() => {
                             *message.lock().unwrap() = "Completato".into()
                         }
                         Ok(()) => *message.lock().unwrap() = "Fermato".into(),
                         Err(e) => *message.lock().unwrap() = format!("Errore: {e}"),
                     }
                     super::record_session(&runtime_stats);
-                    running.finish();
+                    worker_running.finish();
                 });
-            if let Some(state) = app().lock().unwrap().as_mut() {
-                match spawned {
-                    Ok(worker) => state.worker = Some(worker),
-                    Err(_) => {
-                        state.running.finish();
+            match spawned {
+                Ok(worker) => {
+                    if let Some(state) = app().lock().unwrap().as_mut() {
+                        state.worker = Some(worker);
+                    } else {
+                        running.stop();
+                        let _ = worker.join();
+                    }
+                }
+                Err(_) => {
+                    running.finish();
+                    if let Some(state) = app().lock().unwrap().as_mut() {
                         *state.message.lock().unwrap() =
                             "Impossibile avviare il thread dei click.".into();
                     }
@@ -515,12 +541,8 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             0
         }
         WM_CLOSE => {
-            if let Some(state) = app().lock().unwrap().as_mut() {
-                state.running.stop();
-                if let Some(worker) = state.worker.take() {
-                    let _ = worker.join();
-                }
-            }
+            KillTimer(hwnd, TIMER_ID);
+            stop_and_join_worker();
             unsafe {
                 DestroyWindow(hwnd);
             }
@@ -563,6 +585,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             0
         }
         WM_DESTROY => {
+            KillTimer(hwnd, TIMER_ID);
+            stop_and_join_worker();
+            *app().lock().unwrap() = None;
             PostQuitMessage(0);
             0
         }

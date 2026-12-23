@@ -31,7 +31,7 @@ mod platform;
 mod win_gui;
 use engine::{RunControl, RuntimeStats, TimerBenchmark, TimerMode};
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Options {
     interval_ms: u64,
     interval_max_ms: u64,
@@ -47,6 +47,91 @@ struct Options {
     delay_ms: u64,
     max_runtime_ms: u64,
     stop_on_input: bool,
+    macro_steps: Vec<MacroStep>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum MacroStep {
+    Click {
+        count: u64,
+        interval_min_ms: u64,
+        interval_max_ms: u64,
+    },
+    Pause {
+        duration_ms: u64,
+    },
+}
+
+fn parse_macro(value: &str) -> Result<Vec<MacroStep>, String> {
+    let mut steps = Vec::new();
+    if value.trim().is_empty() {
+        return Ok(steps);
+    }
+    for token in value.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(duration) = token.strip_prefix("pause:") {
+            let duration_ms = duration
+                .parse()
+                .map_err(|_| "durata pause macro non valida".to_string())?;
+            steps.push(MacroStep::Pause { duration_ms });
+        } else if let Some(click) = token.strip_prefix("click:") {
+            let (count, interval) = click.split_once('@').ok_or_else(|| {
+                "passo click non valido: usa click:NUMERO@INTERVALLO[-MASSIMO]".to_string()
+            })?;
+            let count = count
+                .parse()
+                .map_err(|_| "numero click macro non valido".to_string())?;
+            if count == 0 {
+                return Err(
+                    "il numero di click di un passo macro deve essere maggiore di zero".into(),
+                );
+            }
+            let (min, max) = interval
+                .split_once('-')
+                .map_or((interval, interval), |(min, max)| (min, max));
+            let interval_min_ms = min
+                .parse()
+                .map_err(|_| "intervallo macro non valido".to_string())?;
+            let interval_max_ms = max
+                .parse()
+                .map_err(|_| "intervallo macro non valido".to_string())?;
+            if interval_min_ms == 0 || interval_max_ms < interval_min_ms {
+                return Err(
+                    "intervallo macro non valido: usa valori positivi e massimo >= minimo".into(),
+                );
+            }
+            steps.push(MacroStep::Click {
+                count,
+                interval_min_ms,
+                interval_max_ms,
+            });
+        } else {
+            return Err(format!("passo macro non valido: {token}"));
+        }
+    }
+    if steps.is_empty() {
+        return Err("la macro deve contenere almeno un passo".into());
+    }
+    Ok(steps)
+}
+
+fn format_macro(steps: &[MacroStep]) -> String {
+    steps
+        .iter()
+        .map(|step| match step {
+            MacroStep::Click {
+                count,
+                interval_min_ms,
+                interval_max_ms,
+            } if interval_min_ms == interval_max_ms => format!("click:{count}@{interval_min_ms}"),
+            MacroStep::Click {
+                count,
+                interval_min_ms,
+                interval_max_ms,
+            } => format!("click:{count}@{interval_min_ms}-{interval_max_ms}"),
+            MacroStep::Pause { duration_ms } => format!("pause:{duration_ms}"),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 #[derive(Clone, Copy)]
@@ -80,6 +165,7 @@ fn usage() {
         "Autoclicker per Linux (X11/Wayland) e Windows\n\nUso: autoclicker [opzioni]\n\n\
          --interval-ms N  intervallo tra i click in millisecondi (default: 10)\n\
          --count N        numero di operazioni; 0 senza limite (default: 0). In modalità double ogni operazione invia 2 click.\n\
+         --macro SEQUENZA macro: click:NUMERO@INTERVALLO[-MAX],pause:MS (count ripete la sequenza)\n\
          --button B       left, middle o right (default: left)\n\
          --backend B      auto, x11, wayland o windows (default: auto)\n\
          --mode M         single, double o hold (default: single)\n\
@@ -109,7 +195,7 @@ fn load_profile(opts: &mut Options, path: &str) -> Result<(), String> {
             .trim_start_matches('{')
             .trim_end_matches(',')
             .trim_end_matches('}');
-        let Some((key, value)) = line.split_once(if line.contains(':') { ':' } else { '=' }) else {
+        let Some((key, value)) = line.split_once(if line.contains('=') { '=' } else { ':' }) else {
             continue;
         };
         let key = key.trim().trim_matches('"');
@@ -196,13 +282,14 @@ fn load_profile(opts: &mut Options, path: &str) -> Result<(), String> {
                     .map_err(|_| "max_runtime_ms profilo non valido".to_string())?
             }
             "stop_on_input" => opts.stop_on_input = value == "true",
+            "macro" => opts.macro_steps = parse_macro(value)?,
             _ => {}
         }
     }
     Ok(())
 }
 
-fn save_profile(opts: Options, path: &str) -> Result<(), String> {
+fn save_profile(opts: &Options, path: &str) -> Result<(), String> {
     let button = match opts.button {
         2 => "middle",
         3 => "right",
@@ -226,7 +313,7 @@ fn save_profile(opts: Options, path: &str) -> Result<(), String> {
     };
     let data = if path.to_ascii_lowercase().ends_with(".toml") {
         format!(
-            "interval_ms = {}\ninterval_max_ms = {}\ncount = {}\nbutton = \"{button}\"\nbackend = \"{backend}\"\nmode = \"{mode}\"\ntimer_mode = \"{}\"\nposition = \"{position}\"\nx = {}\ny = {}\nhold_ms = {}\ndelay_ms = {}\nmax_runtime_ms = {}\nstop_on_input = {}\n",
+            "interval_ms = {}\ninterval_max_ms = {}\ncount = {}\nbutton = \"{button}\"\nbackend = \"{backend}\"\nmode = \"{mode}\"\ntimer_mode = \"{}\"\nposition = \"{position}\"\nx = {}\ny = {}\nhold_ms = {}\ndelay_ms = {}\nmax_runtime_ms = {}\nstop_on_input = {}\nmacro = \"{}\"\n",
             opts.interval_ms,
             opts.interval_max_ms,
             opts.count,
@@ -240,11 +327,12 @@ fn save_profile(opts: Options, path: &str) -> Result<(), String> {
             opts.hold_ms,
             opts.delay_ms,
             opts.max_runtime_ms,
-            opts.stop_on_input
+            opts.stop_on_input,
+            format_macro(&opts.macro_steps)
         )
     } else {
         format!(
-            "{{\n  \"interval_ms\": {},\n  \"interval_max_ms\": {},\n  \"count\": {},\n  \"button\": \"{button}\",\n  \"backend\": \"{backend}\",\n  \"mode\": \"{mode}\",\n  \"timer_mode\": \"{}\",\n  \"position\": \"{position}\",\n  \"x\": {},\n  \"y\": {},\n  \"hold_ms\": {},\n  \"delay_ms\": {},\n  \"max_runtime_ms\": {},\n  \"stop_on_input\": {}\n}}\n",
+            "{{\n  \"interval_ms\": {},\n  \"interval_max_ms\": {},\n  \"count\": {},\n  \"button\": \"{button}\",\n  \"backend\": \"{backend}\",\n  \"mode\": \"{mode}\",\n  \"timer_mode\": \"{}\",\n  \"position\": \"{position}\",\n  \"x\": {},\n  \"y\": {},\n  \"hold_ms\": {},\n  \"delay_ms\": {},\n  \"max_runtime_ms\": {},\n  \"stop_on_input\": {},\n  \"macro\": \"{}\"\n}}\n",
             opts.interval_ms,
             opts.interval_max_ms,
             opts.count,
@@ -258,7 +346,8 @@ fn save_profile(opts: Options, path: &str) -> Result<(), String> {
             opts.hold_ms,
             opts.delay_ms,
             opts.max_runtime_ms,
-            opts.stop_on_input
+            opts.stop_on_input,
+            format_macro(&opts.macro_steps)
         )
     };
     std::fs::write(path, data).map_err(|e| format!("salvataggio profilo fallito: {e}"))
@@ -286,6 +375,7 @@ fn parse_options_from(
         delay_ms: 0,
         max_runtime_ms: 0,
         stop_on_input: false,
+        macro_steps: Vec::new(),
     };
     let mut export_path = None;
     let mut benchmark = None;
@@ -329,6 +419,7 @@ fn parse_options_from(
                     .parse()
                     .map_err(|_| "conteggio non valido".to_string())?;
             }
+            "--macro" => opts.macro_steps = parse_macro(&value("--macro", &mut args)?)?,
             "--button" => {
                 opts.button = match value("--button", &mut args)?.as_str() {
                     "left" => 1,
@@ -424,7 +515,7 @@ fn parse_options_from(
     }
     let export_only = export_path.is_some();
     if let Some(path) = export_path {
-        save_profile(opts, &path)?;
+        save_profile(&opts, &path)?;
     }
     Ok(Some((opts, export_only, benchmark)))
 }
@@ -743,6 +834,36 @@ mod profile_tests {
         assert!(parse(&["--benchmark-timer", "2", "--benchmark-clicks", "3"]).is_err());
     }
 
+    #[test]
+    fn macro_cli_parses_click_intervals_and_pauses() {
+        let (options, _, _) = parse(&["--macro", "click:3@20-40,pause:500,click:2@10"])
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            options.macro_steps,
+            vec![
+                MacroStep::Click {
+                    count: 3,
+                    interval_min_ms: 20,
+                    interval_max_ms: 40
+                },
+                MacroStep::Pause { duration_ms: 500 },
+                MacroStep::Click {
+                    count: 2,
+                    interval_min_ms: 10,
+                    interval_max_ms: 10
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn macro_cli_rejects_invalid_steps() {
+        assert!(parse(&["--macro", "click:0@10"]).is_err());
+        assert!(parse(&["--macro", "click:2@20-10"]).is_err());
+        assert!(parse(&["--macro", "wait:100"]).is_err());
+    }
+
     fn profile_path(extension: &str) -> std::path::PathBuf {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -770,6 +891,14 @@ mod profile_tests {
             delay_ms: 1_200,
             max_runtime_ms: 9_000,
             stop_on_input: true,
+            macro_steps: vec![
+                MacroStep::Click {
+                    count: 3,
+                    interval_min_ms: 25,
+                    interval_max_ms: 40,
+                },
+                MacroStep::Pause { duration_ms: 750 },
+            ],
         }
     }
 
@@ -787,13 +916,24 @@ mod profile_tests {
         assert_eq!(actual.delay_ms, 1_200);
         assert_eq!(actual.max_runtime_ms, 9_000);
         assert!(actual.stop_on_input);
+        assert_eq!(
+            actual.macro_steps,
+            [
+                MacroStep::Click {
+                    count: 3,
+                    interval_min_ms: 25,
+                    interval_max_ms: 40
+                },
+                MacroStep::Pause { duration_ms: 750 },
+            ]
+        );
     }
 
     #[test]
     fn json_and_toml_profiles_round_trip() {
         for extension in ["json", "toml"] {
             let path = profile_path(extension);
-            save_profile(sample_options(), path.to_str().unwrap()).unwrap();
+            save_profile(&sample_options(), path.to_str().unwrap()).unwrap();
             let mut loaded = Options {
                 interval_ms: 1,
                 interval_max_ms: 1,
@@ -809,6 +949,7 @@ mod profile_tests {
                 delay_ms: 0,
                 max_runtime_ms: 0,
                 stop_on_input: false,
+                macro_steps: Vec::new(),
             };
             load_profile(&mut loaded, path.to_str().unwrap()).unwrap();
             assert_profile_matches(&loaded);
@@ -825,8 +966,8 @@ mod profile_tests {
         second_options.interval_ms = 31;
         second_options.interval_max_ms = 47;
         second_options.button = 1;
-        save_profile(first_options, first.to_str().unwrap()).unwrap();
-        save_profile(second_options, second.to_str().unwrap()).unwrap();
+        save_profile(&first_options, first.to_str().unwrap()).unwrap();
+        save_profile(&second_options, second.to_str().unwrap()).unwrap();
 
         let mut loaded = sample_options();
         load_profile(&mut loaded, first.to_str().unwrap()).unwrap();

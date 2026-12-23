@@ -106,6 +106,13 @@ impl Session {
             if portal.is_null() {
                 return Err("impossibile inizializzare il portale Wayland".into());
             }
+            let mut session = Self {
+                portal,
+                ei: ptr::null_mut(),
+                device: ptr::null_mut(),
+                ready: false,
+                sequence: 0,
+            };
             // Richiede esclusivamente il dispositivo puntatore. Il compositor mostra la richiesta di autorizzazione.
             oeffis_create_session(portal, 1 << 1);
             loop {
@@ -134,13 +141,7 @@ impl Session {
                 ei_unref(ei);
                 return Err("connessione libei non riuscita".into());
             }
-            let mut session = Self {
-                portal,
-                ei,
-                device: ptr::null_mut(),
-                ready: false,
-                sequence: 0,
-            };
+            session.ei = ei;
             session.pump(true)?;
             Ok(session)
         }
@@ -232,7 +233,9 @@ impl Drop for Session {
             if !self.device.is_null() {
                 ei_device_unref(self.device);
             }
-            ei_unref(self.ei);
+            if !self.ei.is_null() {
+                ei_unref(self.ei);
+            }
             oeffis_unref(self.portal);
         }
     }

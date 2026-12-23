@@ -38,12 +38,12 @@ Obiettivo: consolidare il progetto dopo il big refactoring.
 - [x] Mantenere engine.rs come coordinatore del motore.
 - [x] Verificare le interfacce dei backend; i metodi click ridondanti sono stati rimossi (incluso il backend Windows) e press/release sono l'interfaccia usata dal motore.
 - [x] Migliorare i test indipendenti del motore: test mock coprono sequenze single/double/hold, coordinate fisse e correnti, stop_on_input, errore move/press/release, stop su delay/hold/double-click/intervallo, limiti `max_runtime_ms`, `benchmark_clicks` e reset/percentili di `RuntimeStats`.
-- [~] Verificare la gestione dei thread: i worker di click GUI e il listener hotkey Linux vengono conservati e attesi alla chiusura; il listener hotkey ora osserva una richiesta di stop cancellabile. Restano da verificare la chiusura Windows su target Windows e il ciclo del portale durante la chiusura reale.
+- [~] Verificare la gestione dei thread: i worker di click GUI e il listener hotkey Linux vengono conservati e attesi alla chiusura; setup/bind/ascolto del portale `GlobalShortcuts` sono cancellabili con `session.close()` limitato (250 ms), il leak `oeffis` sui percorsi di errore Wayland è corretto, la chiusura GTK rimuove `status_timer` e bilancia il refcount di `settings_window`, e la GUI Windows usa `stop_and_join_worker()` senza tenere il lock `APP` durante `join()` con `KillTimer` su `WM_CLOSE`/`WM_DESTROY` e arresto worker prima del riavvio lingua. Restano da verificare la chiusura Windows a runtime e il ciclo del portale durante la chiusura reale (oltre ad allineare `change_language` su Linux).
 - [~] Verificare la sincronizzazione degli eventi: testano stop durante hold, wake su finish e start concorrenti (un solo worker può partire), oltre a errori press/release; resta da verificare il coordinamento GUI tra chiusura e aggiornamenti UI in runtime.
 - [x] Tentare sempre il rilascio dopo press, anche in caso di errore di press o arresto durante hold; un errore del backend durante release non può essere risolto dal motore.
 - [~] Verificare il comportamento di arresto immediato: le attese sono interrompibili, ma le chiamate backend sincrone non lo sono.
 - [~] Testare la compilazione su Linux e Windows: Linux verificato localmente; Windows verificato con `cargo check --target x86_64-pc-windows-gnu`, ma runtime e GUI restano da verificare.
-- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (35 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
+- [~] Individuare e correggere eventuali regressioni: `cargo fmt --check`, `cargo check`, `cargo test` (43 test) e `git diff --check` passano su Linux; restano da verificare Windows e la chiusura in una sessione GUI reale.
 
 Criterio di completamento:
 Motore stabile, testabile indipendentemente dalla GUI e con gestione sicura degli errori.
@@ -56,7 +56,7 @@ Obiettivo: migliorare sensibilmente l'esperienza utente.
 - [ ] Anteprima delle coordinate selezionate.
 - [ ] Gestione di più punti di click.
 - [ ] Sequenze di click personalizzabili.
-- [ ] Macro con pause e intervalli differenti.
+- [~] Macro CLI e profili: passi click con intervalli distinti e pause, ripetibili con `count`; resta da aggiungere l'editor nella GUI.
 - [ ] Hotkey personalizzabili.
 - [ ] Miglioramento del sistema di profili.
 - [ ] Importazione ed esportazione dei profili.

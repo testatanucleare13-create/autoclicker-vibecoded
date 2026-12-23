@@ -402,8 +402,13 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
                         .replace("{error}", &error);
             }
         });
-    if let Ok(worker) = hotkey_worker {
-        *(*state).hotkey_worker.lock().unwrap() = Some(worker);
+    match hotkey_worker {
+        Ok(worker) => *(*state).hotkey_worker.lock().unwrap() = Some(worker),
+        Err(error) => {
+            *hotkey_status.lock().unwrap() =
+                crate::i18n::t("Hotkey globale non disponibile: {error}")
+                    .replace("{error}", &error.to_string());
+        }
     }
     connect_close(window, close_main, state.cast());
     connect_close(settings_window, hide_settings, ptr::null_mut());
@@ -446,6 +451,10 @@ unsafe fn connect_close(
 
 unsafe extern "C" fn close_main(_: *mut GtkWidget, data: *mut c_void) -> c_int {
     let state = &mut *(data.cast::<AppState>());
+    if state.status_timer != 0 {
+        g_source_remove(state.status_timer);
+        state.status_timer = 0;
+    }
     state.running.stop();
     state.hotkey_stop.store(true, Ordering::Release);
     if let Some(worker) = state.worker.lock().unwrap().take() {
@@ -454,10 +463,11 @@ unsafe extern "C" fn close_main(_: *mut GtkWidget, data: *mut c_void) -> c_int {
     if let Some(worker) = state.hotkey_worker.lock().unwrap().take() {
         let _ = worker.join();
     }
-    gtk_window_destroy(state.settings_window);
-    if state.status_timer != 0 {
-        g_source_remove(state.status_timer);
-        state.status_timer = 0;
+    if !state.settings_window.is_null() {
+        let settings_window = state.settings_window;
+        state.settings_window = ptr::null_mut();
+        gtk_window_destroy(settings_window);
+        g_object_unref(settings_window.cast());
     }
     0
 }
@@ -557,6 +567,7 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
                 delay_ms: 0,
                 max_runtime_ms,
                 stop_on_input,
+                macro_steps: Vec::new(),
             };
             let result = if running.is_running() {
                 super::run_worker_with_stats(opts, &running, &stats)
@@ -619,8 +630,9 @@ unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
         delay_ms: gtk_spin_button_get_value_as_int(state.delay).max(0) as u64,
         max_runtime_ms: gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64,
         stop_on_input: gtk_check_button_get_active(state.stop_on_input) != 0,
+        macro_steps: Vec::new(),
     };
-    *state.message.lock().unwrap() = match super::save_profile(opts, &path) {
+    *state.message.lock().unwrap() = match super::save_profile(&opts, &path) {
         Ok(()) => crate::i18n::t("Profilo salvato: {path}").replace("{path}", &path),
         Err(e) => crate::i18n::t("Errore profilo: {error}").replace("{error}", &e.to_string()),
     };
@@ -645,6 +657,7 @@ unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
         delay_ms: 0,
         max_runtime_ms: 0,
         stop_on_input: false,
+        macro_steps: Vec::new(),
     };
     match super::load_profile(&mut opts, &path) {
         Ok(()) => {

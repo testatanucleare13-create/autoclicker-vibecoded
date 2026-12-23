@@ -1,4 +1,4 @@
-use crate::{ClickMode, ClickPosition, Options};
+use crate::{ClickMode, ClickPosition, MacroStep, Options};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -413,6 +413,19 @@ pub(crate) fn run<B: InputBackend>(
     started
         .checked_add(Duration::from_millis(opts.interval_max_ms))
         .ok_or_else(|| "intervallo troppo grande per il timer di sistema".to_string())?;
+    for step in &opts.macro_steps {
+        let duration_ms = match *step {
+            MacroStep::Click {
+                interval_max_ms, ..
+            } => interval_max_ms,
+            MacroStep::Pause { duration_ms } => duration_ms,
+        };
+        started
+            .checked_add(Duration::from_millis(duration_ms))
+            .ok_or_else(|| {
+                "durata di un passo macro troppo grande per il timer di sistema".to_string()
+            })?;
+    }
     let mut deadline = Instant::now();
     let mut sent = 0u64;
 
@@ -437,35 +450,61 @@ pub(crate) fn run<B: InputBackend>(
             timed_event(stats, || clicker.move_to(opts.x, opts.y))?;
         }
 
-        match opts.mode {
-            ClickMode::Single => {
-                press_and_release(stats, clicker, opts.button, || {})?;
-                stats.clicks.fetch_add(1, Ordering::Relaxed);
-            }
-            ClickMode::Double => {
-                press_and_release(stats, clicker, opts.button, || {})?;
-                stats.clicks.fetch_add(1, Ordering::Relaxed);
-                if !wait_with_runtime_limit(
-                    running,
-                    Duration::from_millis(50),
-                    runtime_end,
-                    opts.timer_mode,
-                ) {
-                    break;
+        if !opts.macro_steps.is_empty() {
+            let mut completed = true;
+            'macro_steps: for step in &opts.macro_steps {
+                match *step {
+                    MacroStep::Pause { duration_ms } => {
+                        if !wait_with_runtime_limit(
+                            running,
+                            Duration::from_millis(duration_ms),
+                            runtime_end,
+                            opts.timer_mode,
+                        ) {
+                            completed = false;
+                            break 'macro_steps;
+                        }
+                    }
+                    MacroStep::Click {
+                        count,
+                        interval_min_ms,
+                        interval_max_ms,
+                    } => {
+                        for click_index in 0..count {
+                            if !running.is_running()
+                                || runtime_end.is_some_and(|end| Instant::now() >= end)
+                            {
+                                completed = false;
+                                break 'macro_steps;
+                            }
+                            if !send_mode_click(&opts, running, stats, clicker, runtime_end)? {
+                                completed = false;
+                                break 'macro_steps;
+                            }
+                            if click_index + 1 < count
+                                && !wait_with_runtime_limit(
+                                    running,
+                                    Duration::from_millis(random_between(
+                                        interval_min_ms,
+                                        interval_max_ms,
+                                    )),
+                                    runtime_end,
+                                    opts.timer_mode,
+                                )
+                            {
+                                completed = false;
+                                break 'macro_steps;
+                            }
+                        }
+                    }
                 }
-                press_and_release(stats, clicker, opts.button, || {})?;
-                stats.clicks.fetch_add(1, Ordering::Relaxed);
             }
-            ClickMode::Hold => {
-                press_and_release(stats, clicker, opts.button, || {
-                    wait_with_runtime_limit(
-                        running,
-                        Duration::from_millis(opts.hold_ms),
-                        runtime_end,
-                        opts.timer_mode,
-                    );
-                })?;
-                stats.clicks.fetch_add(1, Ordering::Relaxed);
+            if !completed {
+                break;
+            }
+        } else {
+            if !send_mode_click(&opts, running, stats, clicker, runtime_end)? {
+                break;
             }
         }
 
@@ -487,6 +526,49 @@ pub(crate) fn run<B: InputBackend>(
         }
     }
     Ok(())
+}
+
+fn send_mode_click<B: InputBackend>(
+    opts: &Options,
+    running: &RunControl,
+    stats: &RuntimeStats,
+    clicker: &mut B,
+    runtime_end: Option<Instant>,
+) -> Result<bool, String> {
+    match opts.mode {
+        ClickMode::Single => {
+            press_and_release(stats, clicker, opts.button, || {})?;
+            stats.clicks.fetch_add(1, Ordering::Relaxed);
+        }
+        ClickMode::Double => {
+            press_and_release(stats, clicker, opts.button, || {})?;
+            stats.clicks.fetch_add(1, Ordering::Relaxed);
+            if !wait_with_runtime_limit(
+                running,
+                Duration::from_millis(50),
+                runtime_end,
+                opts.timer_mode,
+            ) {
+                return Ok(false);
+            }
+            press_and_release(stats, clicker, opts.button, || {})?;
+            stats.clicks.fetch_add(1, Ordering::Relaxed);
+        }
+        ClickMode::Hold => {
+            let mut completed = true;
+            press_and_release(stats, clicker, opts.button, || {
+                completed = wait_with_runtime_limit(
+                    running,
+                    Duration::from_millis(opts.hold_ms),
+                    runtime_end,
+                    opts.timer_mode,
+                );
+            })?;
+            stats.clicks.fetch_add(1, Ordering::Relaxed);
+            return Ok(completed);
+        }
+    }
+    Ok(true)
 }
 
 fn random_between(min: u64, max: u64) -> u64 {
@@ -653,6 +735,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
 
         run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
@@ -661,6 +744,49 @@ mod tests {
         assert_eq!(backend.releases, 4);
         assert_eq!(stats.clicks.load(Ordering::Relaxed), 4);
         assert_eq!(stats.jitter_samples.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn macro_runs_click_groups_and_pause_as_one_counted_cycle() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 1,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Single,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 1,
+            delay_ms: 0,
+            max_runtime_ms: 0,
+            stop_on_input: false,
+            macro_steps: vec![
+                MacroStep::Click {
+                    count: 2,
+                    interval_min_ms: 1,
+                    interval_max_ms: 1,
+                },
+                MacroStep::Pause { duration_ms: 1 },
+                MacroStep::Click {
+                    count: 3,
+                    interval_min_ms: 1,
+                    interval_max_ms: 1,
+                },
+            ],
+        };
+
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!(backend.presses, 5);
+        assert_eq!(backend.releases, 5);
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 5);
     }
 
     #[test]
@@ -684,6 +810,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
         run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
         control.finish();
@@ -712,6 +839,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 40,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
         let started = Instant::now();
         run(options, &control, &stats, &mut backend, started).unwrap();
@@ -741,6 +869,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 20,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
         let started = Instant::now();
         run(options, &control, &stats, &mut backend, started).unwrap();
@@ -771,6 +900,7 @@ mod tests {
             delay_ms: 1,
             max_runtime_ms: u64::MAX,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
         let result = run(options, &control, &stats, &mut backend, Instant::now());
         control.finish();
@@ -803,6 +933,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
         assert_eq!(
             run(options, &control, &stats, &mut backend, Instant::now()),
@@ -860,6 +991,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         }
     }
 
@@ -934,6 +1066,7 @@ mod tests {
             delay_ms: 0,
             max_runtime_ms: 0,
             stop_on_input: false,
+            macro_steps: Vec::new(),
         };
         run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
         control.finish();
