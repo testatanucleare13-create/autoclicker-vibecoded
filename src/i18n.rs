@@ -120,7 +120,9 @@ pub fn t(it: &str) -> String {
         (Language::Spanish, "CONFIGURAZIONE") => "CONFIGURACIÓN",
         (Language::Spanish, "Intervallo (ms)") => "Intervalo (ms)",
         (Language::Spanish, "Intervallo massimo (ms)") => "Intervalo máximo (ms)",
-        (Language::Spanish, "Numero di click") => "Número de clics",
+        (Language::Spanish, "Numero di operazioni (0 = infinito)") => {
+            "Número de operaciones (0 = infinito)"
+        }
         (Language::Spanish, "Pulsante") => "Botón del ratón",
         (Language::Spanish, "Sinistro") => "Izquierdo",
         (Language::Spanish, "Centrale") => "Central",
@@ -171,7 +173,9 @@ pub fn t(it: &str) -> String {
         (Language::Portuguese, "CONFIGURAZIONE") => "CONFIGURAÇÃO",
         (Language::Portuguese, "Intervallo (ms)") => "Intervalo (ms)",
         (Language::Portuguese, "Intervallo massimo (ms)") => "Intervalo máximo (ms)",
-        (Language::Portuguese, "Numero di click") => "Número de cliques",
+        (Language::Portuguese, "Numero di operazioni (0 = infinito)") => {
+            "Número de operações (0 = infinito)"
+        }
         (Language::Portuguese, "Pulsante") => "Botão do rato",
         (Language::Portuguese, "Sinistro") => "Esquerdo",
         (Language::Portuguese, "Centrale") => "Central",
@@ -222,7 +226,9 @@ pub fn t(it: &str) -> String {
         (Language::Dutch, "CONFIGURAZIONE") => "CONFIGURATIE",
         (Language::Dutch, "Intervallo (ms)") => "Interval (ms)",
         (Language::Dutch, "Intervallo massimo (ms)") => "Maximaal interval (ms)",
-        (Language::Dutch, "Numero di click") => "Aantal klikken",
+        (Language::Dutch, "Numero di operazioni (0 = infinito)") => {
+            "Aantal bewerkingen (0 = onbeperkt)"
+        }
         (Language::Dutch, "Pulsante") => "Muisknop",
         (Language::Dutch, "Sinistro") => "Links",
         (Language::Dutch, "Centrale") => "Midden",
@@ -273,7 +279,9 @@ pub fn t(it: &str) -> String {
         (Language::English, "CONFIGURAZIONE") => "CONFIGURATION",
         (Language::English, "Intervallo (ms)") => "Interval (ms)",
         (Language::English, "Intervallo massimo (ms)") => "Maximum interval (ms)",
-        (Language::English, "Numero di click") => "Number of clicks",
+        (Language::English, "Numero di operazioni (0 = infinito)") => {
+            "Number of operations (0 = infinite)"
+        }
         (Language::English, "Pulsante") => "Mouse button",
         (Language::English, "Sinistro") => "Left",
         (Language::English, "Centrale") => "Middle",
@@ -400,7 +408,9 @@ pub fn t(it: &str) -> String {
         (Language::French, "Lingua") => "Langue",
         (Language::French, "Intervallo (ms)") => "Intervalle (ms)",
         (Language::French, "Intervallo massimo (ms)") => "Intervalle maximal (ms)",
-        (Language::French, "Numero di click") => "Nombre de clics",
+        (Language::French, "Numero di operazioni (0 = infinito)") => {
+            "Nombre d’opérations (0 = illimité)"
+        }
         (Language::French, "Pulsante") => "Bouton",
         (Language::French, "Sinistro") => "Gauche",
         (Language::French, "Centrale") => "Milieu",
@@ -454,7 +464,9 @@ pub fn t(it: &str) -> String {
         (Language::German, "Lingua") => "Sprache",
         (Language::German, "Intervallo (ms)") => "Intervall (ms)",
         (Language::German, "Intervallo massimo (ms)") => "Maximales Intervall (ms)",
-        (Language::German, "Numero di click") => "Anzahl der Klicks",
+        (Language::German, "Numero di operazioni (0 = infinito)") => {
+            "Anzahl der Vorgänge (0 = unbegrenzt)"
+        }
         (Language::German, "Pulsante") => "Maustaste",
         (Language::German, "Sinistro") => "Links",
         (Language::German, "Centrale") => "Mitte",

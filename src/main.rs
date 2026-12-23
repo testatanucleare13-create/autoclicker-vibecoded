@@ -79,7 +79,7 @@ fn usage() {
     println!(
         "Autoclicker per Linux (X11/Wayland) e Windows\n\nUso: autoclicker [opzioni]\n\n\
          --interval-ms N  intervallo tra i click in millisecondi (default: 10)\n\
-         --count N        numero di click; 0 significa senza limite (default: 0)\n\
+         --count N        numero di operazioni; 0 senza limite (default: 0). In modalità double ogni operazione invia 2 click.\n\
          --button B       left, middle o right (default: left)\n\
          --backend B      auto, x11, wayland o windows (default: auto)\n\
          --mode M         single, double o hold (default: single)\n\

@@ -261,7 +261,7 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     row(card, "Intervallo massimo (ms)", interval_max);
     let count = gtk_spin_button_new_with_range(0.0, 10000000.0, 1.0);
     gtk_spin_button_set_value(count, 0.0);
-    row(card, "Numero di click", count);
+    row(card, "Numero di operazioni (0 = infinito)", count);
     let buttons = [c("Sinistro"), c("Centrale"), c("Destro")];
     let button_items = [
         buttons[0].as_ptr(),

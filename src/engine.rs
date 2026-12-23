@@ -481,7 +481,9 @@ pub(crate) fn run<B: InputBackend>(
             .ok_or_else(|| "scadenza click troppo grande per il timer di sistema".to_string())?;
         let now = Instant::now();
         if deadline <= now {
-            deadline = now + interval;
+            deadline = now
+                .checked_add(interval)
+                .ok_or_else(|| "prossima scadenza click troppo grande".to_string())?;
         }
     }
     Ok(())
@@ -810,6 +812,135 @@ mod tests {
         assert_eq!(backend.events, ["press", "release"]);
     }
 
+    struct FailingBackend {
+        fail_move: bool,
+        fail_release: bool,
+        presses: u64,
+        releases: u64,
+    }
+
+    impl InputBackend for FailingBackend {
+        fn press(&mut self, _: u32) -> Result<(), String> {
+            self.presses += 1;
+            Ok(())
+        }
+        fn release(&mut self, _: u32) -> Result<(), String> {
+            self.releases += 1;
+            if self.fail_release {
+                Err("release failed".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn move_to(&mut self, _: i32, _: i32) -> Result<(), String> {
+            if self.fail_move {
+                Err("move failed".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn physical_input_active(&self) -> bool {
+            false
+        }
+    }
+
+    fn one_fixed_click_options() -> Options {
+        Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 1,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Single,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Fixed,
+            x: 10,
+            y: 20,
+            hold_ms: 1,
+            delay_ms: 0,
+            max_runtime_ms: 0,
+            stop_on_input: false,
+        }
+    }
+
+    #[test]
+    fn move_error_stops_before_pressing_button() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = FailingBackend {
+            fail_move: true,
+            fail_release: false,
+            presses: 0,
+            releases: 0,
+        };
+        assert_eq!(
+            run(
+                one_fixed_click_options(),
+                &control,
+                &stats,
+                &mut backend,
+                Instant::now()
+            ),
+            Err("move failed".into())
+        );
+        control.finish();
+        assert_eq!((backend.presses, backend.releases), (0, 0));
+    }
+
+    #[test]
+    fn engine_reports_release_error_after_attempting_release() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = FailingBackend {
+            fail_move: false,
+            fail_release: true,
+            presses: 0,
+            releases: 0,
+        };
+        assert_eq!(
+            run(
+                one_fixed_click_options(),
+                &control,
+                &stats,
+                &mut backend,
+                Instant::now()
+            ),
+            Err("release failed".into())
+        );
+        control.finish();
+        assert_eq!((backend.presses, backend.releases), (1, 1));
+    }
+
+    #[test]
+    fn count_limits_hold_operations_and_stats_count_each_hold_as_one_click() {
+        let control = RunControl::new();
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = MockBackend::default();
+        let options = Options {
+            interval_ms: 1,
+            interval_max_ms: 1,
+            count: 2,
+            button: 1,
+            backend: crate::Backend::Auto,
+            mode: ClickMode::Hold,
+            timer_mode: TimerMode::Balanced,
+            position: ClickPosition::Current,
+            x: 0,
+            y: 0,
+            hold_ms: 1,
+            delay_ms: 0,
+            max_runtime_ms: 0,
+            stop_on_input: false,
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!((backend.presses, backend.releases), (2, 2));
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 2);
+    }
+
     #[test]
     fn stop_interrupts_a_long_wait() {
         let control = std::sync::Arc::new(RunControl::new());
@@ -817,6 +948,22 @@ mod tests {
         let worker_control = control.clone();
         let worker = std::thread::spawn(move || {
             worker_control.wait_for(Duration::from_secs(30), TimerMode::Balanced)
+        });
+        std::thread::sleep(Duration::from_millis(10));
+        let stopped_at = Instant::now();
+        control.stop();
+        assert!(!worker.join().unwrap());
+        assert!(stopped_at.elapsed() < Duration::from_millis(500));
+        control.finish();
+    }
+
+    #[test]
+    fn stop_interrupts_precision_wait() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let worker_control = control.clone();
+        let worker = std::thread::spawn(move || {
+            worker_control.wait_for(Duration::from_secs(30), TimerMode::Precision)
         });
         std::thread::sleep(Duration::from_millis(10));
         let stopped_at = Instant::now();

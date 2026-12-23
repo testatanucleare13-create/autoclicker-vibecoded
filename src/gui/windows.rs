@@ -230,7 +230,7 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             control(
                 hwnd,
                 "STATIC",
-                "Numero di click (0 = infinito)",
+                "Numero di operazioni (0 = infinito)",
                 0,
                 30,
                 132,
