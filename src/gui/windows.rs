@@ -1,4 +1,6 @@
-use super::{Backend, ClickMode, ClickPosition, Options, RunControl, RuntimeStats, TimerMode};
+use super::{
+    Backend, ClickMode, ClickPosition, EngineState, Options, RunControl, RuntimeStats, TimerMode,
+};
 use std::{
     ffi::c_void,
     ptr,
@@ -23,6 +25,9 @@ const WM_DESTROY: u32 = 2;
 const WM_CLOSE: u32 = 0x0010;
 const WM_COMMAND: u32 = 0x0111;
 const WM_TIMER: u32 = 0x0113;
+const WM_CTLCOLORSTATIC: u32 = 0x0138;
+const TRANSPARENT: i32 = 1;
+const COLOR_BTNFACE: i32 = 15;
 const CB_ADDSTRING: u32 = 0x0143;
 const CB_SETCURSEL: u32 = 0x014e;
 const CB_GETCURSEL: u32 = 0x0147;
@@ -79,6 +84,8 @@ struct App {
     y: Hwnd,
     hold: Hwnd,
     status: Hwnd,
+    state_badge: Hwnd,
+    last_engine_state: Option<EngineState>,
     stats: Hwnd,
     start: Hwnd,
     running: Arc<RunControl>,
@@ -147,6 +154,13 @@ unsafe extern "system" {
     fn SendMessageW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
     fn SetTimer(hwnd: Hwnd, id: usize, interval: u32, callback: *const c_void) -> usize;
     fn KillTimer(hwnd: Hwnd, id: usize) -> i32;
+    fn InvalidateRect(hwnd: Hwnd, rect: *const c_void, erase: i32) -> i32;
+    fn GetSysColorBrush(index: i32) -> Hwnd;
+}
+#[link(name = "gdi32")]
+unsafe extern "system" {
+    fn SetTextColor(hdc: *mut c_void, color: u32) -> u32;
+    fn SetBkMode(hdc: *mut c_void, mode: i32) -> i32;
 }
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -382,7 +396,19 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 ID_HOLD,
                 instance,
             );
-            let status = control(hwnd, "STATIC", "Pronto", 0, 30, 430, 410, 42, 9, instance);
+            let state_badge = control(
+                hwnd,
+                "STATIC",
+                "● Inattivo",
+                0,
+                30,
+                430,
+                135,
+                22,
+                12,
+                instance,
+            );
+            let status = control(hwnd, "STATIC", "Pronto", 0, 172, 430, 268, 42, 9, instance);
             let stats = control(
                 hwnd,
                 "STATIC",
@@ -418,6 +444,8 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 y,
                 hold,
                 status,
+                state_badge,
+                last_engine_state: None,
                 stats,
                 start,
                 running: Arc::new(RunControl::new()),
@@ -505,16 +533,20 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                     };
                     match super::run_worker_with_stats(opts, &worker_running, &runtime_stats) {
                         Ok(()) if worker_running.is_running() => {
-                            *message.lock().unwrap() = "Completato".into()
+                            *message.lock().unwrap() = "Completato".into();
+                            worker_running.finish();
                         }
-                        Ok(()) => *message.lock().unwrap() = "Fermato".into(),
+                        Ok(()) => {
+                            *message.lock().unwrap() = "Fermato".into();
+                            worker_running.finish();
+                        }
                         Err(e) => {
                             *message.lock().unwrap() =
-                                crate::i18n::t("Errore: {error}").replace("{error}", &e)
+                                crate::i18n::t("Errore: {error}").replace("{error}", &e);
+                            worker_running.finish_with_error();
                         }
                     }
                     super::record_session(&runtime_stats);
-                    worker_running.finish();
                 });
             match spawned {
                 Ok(worker) => {
@@ -543,8 +575,42 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             }
             0
         }
+        WM_CTLCOLORSTATIC => {
+            if let Some(state) = app().lock().unwrap().as_ref()
+                && lp as Hwnd == state.state_badge
+            {
+                let color = match state.running.state() {
+                    EngineState::Idle => 0x00675447,
+                    EngineState::Starting => 0x000847b5,
+                    EngineState::Running => 0x00487a02,
+                    EngineState::Stopping => 0x000a32c4,
+                    EngineState::Error => 0x001823b4,
+                };
+                SetTextColor(wp as *mut c_void, color);
+                SetBkMode(wp as *mut c_void, TRANSPARENT);
+                return GetSysColorBrush(COLOR_BTNFACE) as isize;
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
         WM_TIMER => {
-            if let Some(state) = app().lock().unwrap().as_ref() {
+            if let Some(state) = app().lock().unwrap().as_mut() {
+                let engine_state = state.running.state();
+                if state.last_engine_state != Some(engine_state) {
+                    let key = match engine_state {
+                        EngineState::Idle => "Inattivo",
+                        EngineState::Starting => "Avvio",
+                        EngineState::Running => "In esecuzione",
+                        EngineState::Stopping => "Arresto",
+                        EngineState::Error => "Errore",
+                    };
+                    let badge_text: Vec<u16> = format!("● {}", crate::i18n::t(key))
+                        .encode_utf16()
+                        .chain(Some(0))
+                        .collect();
+                    SetWindowTextW(state.state_badge, badge_text.as_ptr());
+                    InvalidateRect(state.state_badge, ptr::null(), 1);
+                    state.last_engine_state = Some(engine_state);
+                }
                 let status = state.message.lock().unwrap().clone();
                 SetWindowTextW(state.status, wide(&status).as_ptr());
                 let clicks = state.runtime_stats.clicks.load(Ordering::Relaxed);

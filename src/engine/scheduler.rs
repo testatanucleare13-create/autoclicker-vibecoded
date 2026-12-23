@@ -32,6 +32,7 @@ pub(crate) fn run<B: InputBackend>(
     if opts.delay_ms > 0 && !running.wait_until(delay_end, TimerMode::Balanced) {
         return Ok(());
     }
+    running.mark_running();
     let runtime_end = if opts.max_runtime_ms != 0 {
         let total_ms = opts
             .delay_ms

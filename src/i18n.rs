@@ -320,6 +320,11 @@ fn translate_en(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "The maximum interval must be at least the minimum interval."
         }
+        "Inattivo" => "Idle",
+        "Avvio" => "Starting",
+        "In esecuzione" => "Running",
+        "Arresto" => "Stopping",
+        "Errore" => "Error",
         _ => return None,
     })
 }
@@ -400,6 +405,11 @@ fn translate_fr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "L’intervalle maximal doit être supérieur ou égal à l’intervalle minimal."
         }
+        "Inattivo" => "Inactif",
+        "Avvio" => "Démarrage",
+        "In esecuzione" => "En cours",
+        "Arresto" => "Arrêt",
+        "Errore" => "Erreur",
         _ => return None,
     })
 }
@@ -482,6 +492,11 @@ fn translate_de(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Das maximale Intervall muss mindestens so groß wie das minimale Intervall sein."
         }
+        "Inattivo" => "Inaktiv",
+        "Avvio" => "Startet",
+        "In esecuzione" => "Aktiv",
+        "Arresto" => "Stoppt",
+        "Errore" => "Fehler",
         _ => return None,
     })
 }
@@ -562,6 +577,11 @@ fn translate_es(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "El intervalo máximo debe ser igual o superior al intervalo mínimo."
         }
+        "Inattivo" => "Inactivo",
+        "Avvio" => "Iniciando",
+        "In esecuzione" => "En ejecución",
+        "Arresto" => "Deteniendo",
+        "Errore" => "Error",
         _ => return None,
     })
 }
@@ -644,6 +664,11 @@ fn translate_pt(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "O intervalo máximo deve ser igual ou superior ao intervalo mínimo."
         }
+        "Inattivo" => "Inativo",
+        "Avvio" => "Iniciando",
+        "In esecuzione" => "Em execução",
+        "Arresto" => "Parando",
+        "Errore" => "Erro",
         _ => return None,
     })
 }
@@ -724,6 +749,11 @@ fn translate_nl(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Het maximale interval moet minstens gelijk zijn aan het minimale interval."
         }
+        "Inattivo" => "Inactief",
+        "Avvio" => "Starten",
+        "In esecuzione" => "Actief",
+        "Arresto" => "Stoppen",
+        "Errore" => "Fout",
         _ => return None,
     })
 }
@@ -804,6 +834,11 @@ fn translate_pl(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksymalny interwał musi być równy lub większy od minimalnego."
         }
+        "Inattivo" => "Bezczynny",
+        "Avvio" => "Uruchamianie",
+        "In esecuzione" => "Działa",
+        "Arresto" => "Zatrzymywanie",
+        "Errore" => "Błąd",
         _ => return None,
     })
 }
@@ -884,6 +919,11 @@ fn translate_ro(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Intervalul maxim trebuie să fie egal sau mai mare decât intervalul minim."
         }
+        "Inattivo" => "Inactiv",
+        "Avvio" => "Pornire",
+        "In esecuzione" => "Activ",
+        "Arresto" => "Oprire",
+        "Errore" => "Eroare",
         _ => return None,
     })
 }
@@ -964,6 +1004,11 @@ fn translate_cs(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maximální interval musí být stejný nebo větší než minimální."
         }
+        "Inattivo" => "Nečinný",
+        "Avvio" => "Spouštění",
+        "In esecuzione" => "Běží",
+        "Arresto" => "Zastavování",
+        "Errore" => "Chyba",
         _ => return None,
     })
 }
@@ -1044,6 +1089,11 @@ fn translate_sk(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maximálny interval musí byť rovnaký alebo väčší ako minimálny."
         }
+        "Inattivo" => "Nečinný",
+        "Avvio" => "Spúšťanie",
+        "In esecuzione" => "Beží",
+        "Arresto" => "Zastavovanie",
+        "Errore" => "Chyba",
         _ => return None,
     })
 }
@@ -1128,6 +1178,11 @@ fn translate_hu(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "A maximális időköznek nagyobbnak vagy egyenlőnek kell lennie a minimálisnál."
         }
+        "Inattivo" => "Tétlen",
+        "Avvio" => "Indítás",
+        "In esecuzione" => "Fut",
+        "Arresto" => "Leállítás",
+        "Errore" => "Hiba",
         _ => return None,
     })
 }
@@ -1210,6 +1265,11 @@ fn translate_sv(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Det maximala intervallet måste vara minst lika stort som det minimala."
         }
+        "Inattivo" => "Inaktiv",
+        "Avvio" => "Startar",
+        "In esecuzione" => "Körs",
+        "Arresto" => "Stoppar",
+        "Errore" => "Fel",
         _ => return None,
     })
 }
@@ -1290,6 +1350,11 @@ fn translate_no(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimalt intervall må være minst like stort som minimalt intervall."
         }
+        "Inattivo" => "Inaktiv",
+        "Avvio" => "Starter",
+        "In esecuzione" => "Kjører",
+        "Arresto" => "Stopper",
+        "Errore" => "Feil",
         _ => return None,
     })
 }
@@ -1370,6 +1435,11 @@ fn translate_da(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimumintervallet skal være mindst lige så stort som minimumsintervallet."
         }
+        "Inattivo" => "Inaktiv",
+        "Avvio" => "Starter",
+        "In esecuzione" => "Kører",
+        "Arresto" => "Stopper",
+        "Errore" => "Fejl",
         _ => return None,
     })
 }
@@ -1452,6 +1522,11 @@ fn translate_fi(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Enimmäisvälin on oltava vähintään yhtä suuri kuin vähimmäisvälin."
         }
+        "Inattivo" => "Toimeton",
+        "Avvio" => "Käynnistyy",
+        "In esecuzione" => "Käynnissä",
+        "Arresto" => "Pysäytetään",
+        "Errore" => "Virhe",
         _ => return None,
     })
 }
@@ -1532,6 +1607,11 @@ fn translate_ca(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "L’interval màxim ha de ser igual o superior a l’interval mínim."
         }
+        "Inattivo" => "Inactiu",
+        "Avvio" => "Iniciant",
+        "In esecuzione" => "En execució",
+        "Arresto" => "Aturant",
+        "Errore" => "Error",
         _ => return None,
     })
 }
@@ -1612,6 +1692,11 @@ fn translate_hr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimalni interval mora biti jednak ili veći od minimalnog."
         }
+        "Inattivo" => "Neaktivan",
+        "Avvio" => "Pokretanje",
+        "In esecuzione" => "Radi",
+        "Arresto" => "Zaustavljanje",
+        "Errore" => "Greška",
         _ => return None,
     })
 }
@@ -1690,6 +1775,11 @@ fn translate_tr(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Maksimum aralık minimum aralığa eşit veya daha büyük olmalıdır."
         }
+        "Inattivo" => "Boşta",
+        "Avvio" => "Başlatılıyor",
+        "In esecuzione" => "Çalışıyor",
+        "Arresto" => "Durduruluyor",
+        "Errore" => "Hata",
         _ => return None,
     })
 }
@@ -1770,6 +1860,11 @@ fn translate_el(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Το μέγιστο διάστημα πρέπει να είναι ίσο ή μεγαλύτερο από το ελάχιστο."
         }
+        "Inattivo" => "Αδρανής",
+        "Avvio" => "Εκκίνηση",
+        "In esecuzione" => "Εκτελείται",
+        "Arresto" => "Διακοπή",
+        "Errore" => "Σφάλμα",
         _ => return None,
     })
 }
@@ -1850,6 +1945,11 @@ fn translate_ru(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максимальный интервал должен быть не меньше минимального."
         }
+        "Inattivo" => "Ожидание",
+        "Avvio" => "Запуск",
+        "In esecuzione" => "Работает",
+        "Arresto" => "Остановка",
+        "Errore" => "Ошибка",
         _ => return None,
     })
 }
@@ -1930,6 +2030,11 @@ fn translate_uk(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максимальний інтервал має бути не меншим за мінімальний."
         }
+        "Inattivo" => "Очікування",
+        "Avvio" => "Запуск",
+        "In esecuzione" => "Працює",
+        "Arresto" => "Зупинка",
+        "Errore" => "Помилка",
         _ => return None,
     })
 }
@@ -2010,6 +2115,11 @@ fn translate_bg(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "Максималният интервал трябва да е равен или по-голям от минималния."
         }
+        "Inattivo" => "Неактивен",
+        "Avvio" => "Стартиране",
+        "In esecuzione" => "Работи",
+        "Arresto" => "Спиране",
+        "Errore" => "Грешка",
         _ => return None,
     })
 }
@@ -2090,6 +2200,11 @@ fn translate_ja(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大間隔は最小間隔以上である必要があります。"
         }
+        "Inattivo" => "待機中",
+        "Avvio" => "開始中",
+        "In esecuzione" => "実行中",
+        "Arresto" => "停止中",
+        "Errore" => "エラー",
         _ => return None,
     })
 }
@@ -2168,6 +2283,11 @@ fn translate_ko(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "최대 간격은 최소 간격보다 크거나 같아야 합니다."
         }
+        "Inattivo" => "대기 중",
+        "Avvio" => "시작 중",
+        "In esecuzione" => "실행 중",
+        "Arresto" => "중지 중",
+        "Errore" => "오류",
         _ => return None,
     })
 }
@@ -2246,6 +2366,11 @@ fn translate_zh_cn(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大间隔必须大于或等于最小间隔。"
         }
+        "Inattivo" => "空闲",
+        "Avvio" => "启动中",
+        "In esecuzione" => "运行中",
+        "Arresto" => "停止中",
+        "Errore" => "错误",
         _ => return None,
     })
 }
@@ -2324,6 +2449,11 @@ fn translate_zh_tw(it: &str) -> Option<&'static str> {
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo." => {
             "最大間隔必須大於或等於最小間隔。"
         }
+        "Inattivo" => "閒置",
+        "Avvio" => "啟動中",
+        "In esecuzione" => "執行中",
+        "Arresto" => "停止中",
+        "Errore" => "錯誤",
         _ => return None,
     })
 }
@@ -2363,7 +2493,7 @@ mod tests {
         Language::TraditionalChinese,
     ];
 
-    const UI_KEYS: [&str; 66] = [
+    const UI_KEYS: [&str; 71] = [
         "Impostazioni · AutoClick",
         "Controllo semplice, click precisi.",
         "Pronto",
@@ -2430,6 +2560,11 @@ mod tests {
         "Inserisci un intervallo valido (minimo 1 ms).",
         "Avvio...",
         "L'intervallo massimo deve essere uguale o superiore all'intervallo minimo.",
+        "Inattivo",
+        "Avvio",
+        "In esecuzione",
+        "Arresto",
+        "Errore",
     ];
 
     #[test]

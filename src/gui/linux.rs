@@ -1,5 +1,7 @@
 #![allow(unsafe_op_in_unsafe_fn)]
-use super::{Backend, ClickMode, ClickPosition, Options, RunControl, RuntimeStats, TimerMode};
+use super::{
+    Backend, ClickMode, ClickPosition, EngineState, Options, RunControl, RuntimeStats, TimerMode,
+};
 use std::{
     ffi::{CString, c_char, c_int, c_void},
     ptr,
@@ -58,6 +60,7 @@ unsafe extern "C" {
     fn gtk_widget_set_margin_start(widget: *mut GtkWidget, margin: c_int);
     fn gtk_widget_set_margin_end(widget: *mut GtkWidget, margin: c_int);
     fn gtk_widget_add_css_class(widget: *mut GtkWidget, name: *const c_char);
+    fn gtk_widget_remove_css_class(widget: *mut GtkWidget, name: *const c_char);
     fn gtk_widget_set_hexpand(widget: *mut GtkWidget, expand: c_int);
     fn gtk_widget_set_vexpand(widget: *mut GtkWidget, expand: c_int);
     fn gtk_css_provider_new() -> *mut GtkCssProvider;
@@ -118,6 +121,8 @@ struct AppState {
     max_runtime: *mut GtkWidget,
     stop_on_input: *mut GtkWidget,
     status: *mut GtkWidget,
+    state_badge: *mut GtkWidget,
+    last_engine_state: Mutex<Option<EngineState>>,
     stats_label: *mut GtkWidget,
     start: *mut GtkWidget,
     running: Arc<RunControl>,
@@ -134,8 +139,8 @@ struct AppState {
     hotkey_worker: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
-const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
-const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
+const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } .state-badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; } .state-idle { background: #e8ecf4; color: #475467; } .state-starting { background: #fef0c7; color: #b54708; } .state-running { background: #d1fadf; color: #027a48; } .state-stopping { background: #ffead5; color: #c4320a; } .state-error { background: #fee4e2; color: #b42318; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
+const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .settings-page { padding: 14px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 12px; padding: 14px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } .state-badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; } .state-idle { background: #2a3140; color: #c1cad8; } .state-starting { background: #4a3514; color: #fec84b; } .state-running { background: #123b2a; color: #6ce9a6; } .state-stopping { background: #4a2315; color: #feb273; } .state-error { background: #4a1a1a; color: #fda29b; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 145px; min-height: 30px; }";
 
 fn c(s: &str) -> CString {
     CString::new(crate::i18n::t(s)).unwrap()
@@ -201,8 +206,14 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     let sub = label("Controllo semplice, click precisi.", "subtitle");
     gtk_box_append(page, sub);
 
+    let status_row = gtk_box_new(0, 8);
+    let state_badge = label("● Inattivo", "state-badge");
+    gtk_widget_add_css_class(state_badge, c("state-idle").as_ptr());
+    gtk_box_append(status_row, state_badge);
     let status = label("Pronto", "status");
-    gtk_box_append(page, status);
+    gtk_widget_set_hexpand(status, 1);
+    gtk_box_append(status_row, status);
+    gtk_box_append(page, status_row);
     let stats_label = label(
         "Click: 0  ·  Tempo: 00:00  ·  Media: 0,0/s  ·  Backend: —",
         "subtitle",
@@ -349,6 +360,8 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
         max_runtime,
         stop_on_input,
         status,
+        state_badge,
+        last_engine_state: Mutex::new(None),
         stats_label,
         start,
         running: Arc::new(RunControl::new()),
@@ -565,12 +578,14 @@ unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
             if let Err(err) = result {
                 *message.lock().unwrap() =
                     crate::i18n::t("Errore: {error}").replace("{error}", &err.to_string());
+                running.finish_with_error();
             } else if running.is_running() {
                 *message.lock().unwrap() = "Completato".into();
+                running.finish();
             } else {
                 *message.lock().unwrap() = "Fermato".into();
+                running.finish();
             }
-            running.finish();
         });
     match spawned {
         Ok(worker) => *state.worker.lock().unwrap() = Some(worker),
@@ -762,6 +777,33 @@ unsafe extern "C" fn update_status(data: *mut c_void) -> c_int {
     }
     let hotkey_status = state.hotkey_status.lock().unwrap().clone();
     gtk_label_set_text(state.hotkey_label, c(&hotkey_status).as_ptr());
+    let engine_state = state.running.state();
+    let mut last_state = state.last_engine_state.lock().unwrap();
+    if *last_state != Some(engine_state) {
+        for class_name in [
+            "state-idle",
+            "state-starting",
+            "state-running",
+            "state-stopping",
+            "state-error",
+        ] {
+            gtk_widget_remove_css_class(state.state_badge, c(class_name).as_ptr());
+        }
+        let (badge_key, badge_class) = match engine_state {
+            EngineState::Idle => ("Inattivo", "state-idle"),
+            EngineState::Starting => ("Avvio", "state-starting"),
+            EngineState::Running => ("In esecuzione", "state-running"),
+            EngineState::Stopping => ("Arresto", "state-stopping"),
+            EngineState::Error => ("Errore", "state-error"),
+        };
+        gtk_widget_add_css_class(state.state_badge, c(badge_class).as_ptr());
+        let badge_text = format!("● {}", crate::i18n::t(badge_key));
+        gtk_label_set_text(
+            state.state_badge,
+            CString::new(badge_text).unwrap().as_ptr(),
+        );
+        *last_state = Some(engine_state);
+    }
     let message = state.message.lock().unwrap().clone();
     gtk_label_set_text(state.status, c(&message).as_ptr());
     let running = state.running.is_running();

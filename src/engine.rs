@@ -6,7 +6,7 @@ mod timer;
 use events::press_and_release;
 pub(crate) use events::{InputBackend, RuntimeStats, benchmark_clicks};
 pub(crate) use scheduler::run;
-pub(crate) use timer::{RunControl, TimerBenchmark, TimerMode, benchmark_timer};
+pub(crate) use timer::{EngineState, RunControl, TimerBenchmark, TimerMode, benchmark_timer};
 
 #[cfg(test)]
 mod tests {
@@ -810,5 +810,27 @@ mod tests {
         assert_eq!(stats.latency_percentile_us(95), 0.0);
         assert_eq!(stats.jitter_percentile_us(95), 0.0);
         assert_eq!(stats.failure_percent(), 0.0);
+    }
+
+    #[test]
+    fn run_control_tracks_engine_state_transitions() {
+        let control = RunControl::new();
+        assert_eq!(control.state(), EngineState::Idle);
+        assert!(control.start());
+        assert_eq!(control.state(), EngineState::Starting);
+        control.mark_running();
+        assert_eq!(control.state(), EngineState::Running);
+        control.stop();
+        assert_eq!(control.state(), EngineState::Stopping);
+        control.finish();
+        assert_eq!(control.state(), EngineState::Idle);
+
+        assert!(control.start());
+        control.finish_with_error();
+        assert_eq!(control.state(), EngineState::Error);
+        assert!(control.start());
+        assert_eq!(control.state(), EngineState::Starting);
+        control.finish();
+        assert_eq!(control.state(), EngineState::Idle);
     }
 }

@@ -29,7 +29,7 @@ mod platform;
 #[cfg(target_os = "windows")]
 #[path = "gui/windows.rs"]
 mod win_gui;
-use engine::{RunControl, RuntimeStats, TimerBenchmark, TimerMode};
+use engine::{EngineState, RunControl, RuntimeStats, TimerBenchmark, TimerMode};
 
 #[derive(Clone)]
 struct Options {
