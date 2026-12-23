@@ -1,0 +1,690 @@
+#![allow(unsafe_op_in_unsafe_fn)]
+use super::{Backend, ClickMode, ClickPosition, Options, RunControl, RuntimeStats, TimerMode};
+use std::{
+    ffi::{CString, c_char, c_int, c_void},
+    ptr,
+    sync::{Arc, Mutex, atomic::Ordering},
+    thread,
+};
+
+#[repr(C)]
+struct GtkApplication(c_void);
+#[repr(C)]
+struct GtkWidget(c_void);
+#[repr(C)]
+struct GtkCssProvider(c_void);
+type Signal = Option<unsafe extern "C" fn()>;
+type Source = Option<unsafe extern "C" fn(*mut c_void) -> c_int>;
+
+#[link(name = "gtk-4")]
+unsafe extern "C" {
+    fn gtk_application_new(id: *const c_char, flags: u32) -> *mut GtkApplication;
+    fn gtk_application_window_new(app: *mut GtkApplication) -> *mut GtkWidget;
+    fn gtk_window_set_title(window: *mut GtkWidget, title: *const c_char);
+    fn gtk_window_set_transient_for(window: *mut GtkWidget, parent: *mut GtkWidget);
+    fn gtk_window_destroy(window: *mut GtkWidget);
+    fn gtk_window_set_default_size(window: *mut GtkWidget, width: c_int, height: c_int);
+    fn gtk_window_set_child(window: *mut GtkWidget, child: *mut GtkWidget);
+    fn gtk_window_present(window: *mut GtkWidget);
+    fn gtk_box_new(orientation: c_int, spacing: c_int) -> *mut GtkWidget;
+    fn gtk_box_append(b: *mut GtkWidget, child: *mut GtkWidget);
+    fn gtk_label_new(text: *const c_char) -> *mut GtkWidget;
+    fn gtk_label_set_text(label: *mut GtkWidget, text: *const c_char);
+    fn gtk_entry_new() -> *mut GtkWidget;
+    fn gtk_editable_get_text(editable: *mut GtkWidget) -> *const c_char;
+    fn gtk_editable_set_text(editable: *mut GtkWidget, text: *const c_char);
+    fn gtk_label_set_xalign(label: *mut GtkWidget, align: f32);
+    fn gtk_label_set_wrap(label: *mut GtkWidget, wrap: c_int);
+    fn gtk_button_new_with_label(text: *const c_char) -> *mut GtkWidget;
+    fn gtk_button_set_label(button: *mut GtkWidget, text: *const c_char);
+    fn gtk_widget_set_sensitive(widget: *mut GtkWidget, sensitive: c_int);
+    fn gtk_widget_set_visible(widget: *mut GtkWidget, visible: c_int);
+    fn gtk_spin_button_new_with_range(min: f64, max: f64, step: f64) -> *mut GtkWidget;
+    fn gtk_spin_button_set_value(spin: *mut GtkWidget, value: f64);
+    fn gtk_spin_button_get_value_as_int(spin: *mut GtkWidget) -> c_int;
+    fn gtk_check_button_new_with_label(label: *const c_char) -> *mut GtkWidget;
+    fn gtk_check_button_get_active(button: *mut GtkWidget) -> c_int;
+    fn gtk_check_button_set_active(button: *mut GtkWidget, active: c_int);
+    fn gtk_drop_down_new_from_strings(strings: *const *const c_char) -> *mut GtkWidget;
+    fn gtk_drop_down_get_selected(dropdown: *mut GtkWidget) -> u32;
+    fn gtk_drop_down_set_selected(dropdown: *mut GtkWidget, selected: u32);
+    fn gtk_widget_set_margin_top(widget: *mut GtkWidget, margin: c_int);
+    fn gtk_widget_set_margin_bottom(widget: *mut GtkWidget, margin: c_int);
+    fn gtk_widget_set_margin_start(widget: *mut GtkWidget, margin: c_int);
+    fn gtk_widget_set_margin_end(widget: *mut GtkWidget, margin: c_int);
+    fn gtk_widget_add_css_class(widget: *mut GtkWidget, name: *const c_char);
+    fn gtk_widget_set_hexpand(widget: *mut GtkWidget, expand: c_int);
+    fn gtk_css_provider_new() -> *mut GtkCssProvider;
+    fn gtk_css_provider_load_from_data(
+        provider: *mut GtkCssProvider,
+        css: *const c_char,
+        len: isize,
+    );
+    fn gtk_style_context_add_provider_for_display(
+        display: *mut c_void,
+        provider: *mut c_void,
+        priority: u32,
+    );
+    fn gdk_display_get_default() -> *mut c_void;
+    fn gtk_settings_get_for_display(display: *mut c_void) -> *mut c_void;
+}
+
+#[link(name = "gio-2.0")]
+unsafe extern "C" {
+    fn g_application_run(app: *mut GtkApplication, argc: c_int, argv: *mut *mut c_char) -> c_int;
+}
+#[link(name = "gobject-2.0")]
+unsafe extern "C" {
+    fn g_object_ref(object: *mut c_void) -> *mut c_void;
+    fn g_object_unref(object: *mut c_void);
+    fn g_object_set(object: *mut c_void, first_property_name: *const c_char, ...);
+    fn g_signal_connect_data(
+        instance: *mut c_void,
+        signal: *const c_char,
+        callback: Signal,
+        data: *mut c_void,
+        destroy: Option<unsafe extern "C" fn(*mut c_void, *mut c_void)>,
+        flags: u32,
+    ) -> u64;
+}
+#[link(name = "glib-2.0")]
+unsafe extern "C" {
+    fn g_timeout_add(interval_ms: u32, callback: Source, data: *mut c_void) -> u32;
+    fn g_source_remove(tag: u32) -> c_int;
+}
+
+struct AppState {
+    app: *mut GtkApplication,
+    window: *mut GtkWidget,
+    interval: *mut GtkWidget,
+    interval_max: *mut GtkWidget,
+    count: *mut GtkWidget,
+    button: *mut GtkWidget,
+    backend: *mut GtkWidget,
+    mode: *mut GtkWidget,
+    timer_mode: *mut GtkWidget,
+    position: *mut GtkWidget,
+    x: *mut GtkWidget,
+    y: *mut GtkWidget,
+    hold: *mut GtkWidget,
+    delay: *mut GtkWidget,
+    max_runtime: *mut GtkWidget,
+    stop_on_input: *mut GtkWidget,
+    status: *mut GtkWidget,
+    stats_label: *mut GtkWidget,
+    start: *mut GtkWidget,
+    running: Arc<RunControl>,
+    message: Arc<Mutex<String>>,
+    stats: Arc<RuntimeStats>,
+    profile_path: *mut GtkWidget,
+    status_timer: u32,
+    css: *mut GtkCssProvider,
+}
+
+const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page { padding: 28px; } .hero { font-size: 28px; font-weight: 750; color: #14213d; } .subtitle { color: #667085; font-size: 13px; } .card { background: white; border: 1px solid #e4e8f0; border-radius: 16px; padding: 20px; } .section-title { font-size: 12px; font-weight: 700; color: #8992a5; } .field-label { font-weight: 600; } .status { color: #596579; padding: 8px 2px; } button.suggested-action { background: #3459e6; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } spinbutton, dropdown { min-width: 160px; min-height: 34px; }";
+const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 16px; padding: 20px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 160px; min-height: 34px; }";
+
+fn c(s: &str) -> CString {
+    CString::new(s).unwrap()
+}
+unsafe fn label(text: &str, class: &str) -> *mut GtkWidget {
+    let w = gtk_label_new(c(text).as_ptr());
+    gtk_label_set_xalign(w, 0.0);
+    gtk_widget_add_css_class(w, c(class).as_ptr());
+    w
+}
+unsafe fn row(parent: *mut GtkWidget, title: &str, control: *mut GtkWidget) {
+    let b = gtk_box_new(0, 16);
+    let l = label(title, "field-label");
+    gtk_widget_set_hexpand(l, 1);
+    gtk_box_append(b, l);
+    gtk_box_append(b, control);
+    gtk_box_append(parent, b);
+}
+unsafe fn connect(
+    widget: *mut GtkWidget,
+    signal: &str,
+    callback: unsafe extern "C" fn(*mut GtkWidget, *mut c_void),
+    data: *mut c_void,
+) {
+    let callback: Signal = Some(std::mem::transmute(callback));
+    g_signal_connect_data(widget.cast(), c(signal).as_ptr(), callback, data, None, 0);
+}
+
+unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
+    let window = gtk_application_window_new(app);
+    gtk_window_set_title(window, c("Autoclicker").as_ptr());
+    gtk_window_set_default_size(window, 420, 330);
+    let settings_window = gtk_application_window_new(app);
+    // Keep the hidden settings window and its child controls alive until it is opened.
+    g_object_ref(settings_window.cast());
+    gtk_window_set_title(settings_window, c("Impostazioni · AutoClick").as_ptr());
+    gtk_window_set_default_size(settings_window, 520, 760);
+    gtk_window_set_transient_for(settings_window, window);
+
+    let css = gtk_css_provider_new();
+    let stylesheet = c(LIGHT_CSS);
+    gtk_css_provider_load_from_data(css, stylesheet.as_ptr(), -1);
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), css.cast(), 800);
+
+    let page = gtk_box_new(1, 18);
+    gtk_widget_add_css_class(page, c("page").as_ptr());
+    let title = label("AutoClick", "hero");
+    gtk_box_append(page, title);
+    let sub = label("Controllo semplice, click precisi.", "subtitle");
+    gtk_box_append(page, sub);
+
+    let status = label("Pronto", "status");
+    gtk_box_append(page, status);
+    let stats_label = label(
+        "Click: 0  ·  Tempo: 00:00  ·  Media: 0,0/s  ·  Backend: —",
+        "subtitle",
+    );
+    gtk_box_append(page, stats_label);
+    let start = gtk_button_new_with_label(c("Avvia autoclicker").as_ptr());
+    gtk_widget_add_css_class(start, c("suggested-action").as_ptr());
+    gtk_box_append(page, start);
+    let settings = gtk_button_new_with_label(c("Impostazioni e profili…").as_ptr());
+    gtk_box_append(page, settings);
+    let foot = label(&super::linux_backend_status(), "subtitle");
+    gtk_box_append(page, foot);
+
+    let settings_page = gtk_box_new(1, 18);
+    gtk_widget_add_css_class(settings_page, c("page").as_ptr());
+    let settings_title = label("Impostazioni", "hero");
+    gtk_box_append(settings_page, settings_title);
+    let dark_mode = gtk_check_button_new_with_label(c("Modalità scura").as_ptr());
+    gtk_box_append(settings_page, dark_mode);
+    let card = gtk_box_new(1, 14);
+    gtk_widget_add_css_class(card, c("card").as_ptr());
+    gtk_box_append(card, label("CONFIGURAZIONE", "section-title"));
+    let interval = gtk_spin_button_new_with_range(1.0, 60000.0, 1.0);
+    gtk_spin_button_set_value(interval, 10.0);
+    row(card, "Intervallo (ms)", interval);
+    let interval_max = gtk_spin_button_new_with_range(1.0, 60000.0, 1.0);
+    gtk_spin_button_set_value(interval_max, 10.0);
+    row(card, "Intervallo massimo (ms)", interval_max);
+    let count = gtk_spin_button_new_with_range(0.0, 10000000.0, 1.0);
+    gtk_spin_button_set_value(count, 0.0);
+    row(card, "Numero di click", count);
+    let buttons = [c("Sinistro"), c("Centrale"), c("Destro")];
+    let button_items = [
+        buttons[0].as_ptr(),
+        buttons[1].as_ptr(),
+        buttons[2].as_ptr(),
+        ptr::null(),
+    ];
+    let button = gtk_drop_down_new_from_strings(button_items.as_ptr());
+    row(card, "Pulsante", button);
+    let modes = [c("Singolo"), c("Doppio"), c("Pressione prolungata")];
+    let mode_items = [
+        modes[0].as_ptr(),
+        modes[1].as_ptr(),
+        modes[2].as_ptr(),
+        ptr::null(),
+    ];
+    let mode = gtk_drop_down_new_from_strings(mode_items.as_ptr());
+    row(card, "Modalità", mode);
+    let timers = [c("Bilanciato"), c("Precisione (più CPU)")];
+    let timer_items = [timers[0].as_ptr(), timers[1].as_ptr(), ptr::null()];
+    let timer_mode = gtk_drop_down_new_from_strings(timer_items.as_ptr());
+    row(card, "Timer", timer_mode);
+    let positions = [c("Cursore attuale"), c("Coordinate fisse")];
+    let position_items = [positions[0].as_ptr(), positions[1].as_ptr(), ptr::null()];
+    let position = gtk_drop_down_new_from_strings(position_items.as_ptr());
+    row(card, "Posizione", position);
+    let x = gtk_spin_button_new_with_range(0.0, 100000.0, 1.0);
+    row(card, "Coordinata X", x);
+    let y = gtk_spin_button_new_with_range(0.0, 100000.0, 1.0);
+    row(card, "Coordinata Y", y);
+    let hold = gtk_spin_button_new_with_range(1.0, 60000.0, 1.0);
+    gtk_spin_button_set_value(hold, 500.0);
+    row(card, "Durata pressione (ms)", hold);
+    let delay = gtk_spin_button_new_with_range(0.0, 3600000.0, 100.0);
+    gtk_spin_button_set_value(delay, 3000.0);
+    row(card, "Ritardo avvio (ms)", delay);
+    let max_runtime = gtk_spin_button_new_with_range(0.0, 86400000.0, 1000.0);
+    row(card, "Durata massima (ms)", max_runtime);
+    let stop_on_input =
+        gtk_check_button_new_with_label(c("Arresta al prossimo input fisico").as_ptr());
+    gtk_box_append(card, stop_on_input);
+    let backends = [c("Automatico"), c("Wayland"), c("X11")];
+    let backend_items = [
+        backends[0].as_ptr(),
+        backends[1].as_ptr(),
+        backends[2].as_ptr(),
+        ptr::null(),
+    ];
+    let backend = gtk_drop_down_new_from_strings(backend_items.as_ptr());
+    row(card, "Backend", backend);
+    let profile_path = gtk_entry_new();
+    gtk_editable_set_text(profile_path, c("autoclicker.toml").as_ptr());
+    row(card, "File profilo", profile_path);
+    let profile_buttons = gtk_box_new(0, 10);
+    let load = gtk_button_new_with_label(c("Carica profilo").as_ptr());
+    let save = gtk_button_new_with_label(c("Esporta profilo").as_ptr());
+    let duplicate = gtk_button_new_with_label(c("Duplica").as_ptr());
+    gtk_box_append(profile_buttons, load);
+    gtk_box_append(profile_buttons, save);
+    gtk_box_append(profile_buttons, duplicate);
+    gtk_box_append(card, profile_buttons);
+    let history = gtk_button_new_with_label(c("Cronologia sessioni").as_ptr());
+    gtk_box_append(card, history);
+    gtk_box_append(settings_page, card);
+
+    gtk_widget_set_margin_top(page, 8);
+    gtk_widget_set_margin_bottom(page, 8);
+    gtk_widget_set_margin_start(page, 8);
+    gtk_widget_set_margin_end(page, 8);
+    gtk_window_set_child(window, page);
+    gtk_widget_set_margin_top(settings_page, 8);
+    gtk_widget_set_margin_bottom(settings_page, 8);
+    gtk_widget_set_margin_start(settings_page, 8);
+    gtk_widget_set_margin_end(settings_page, 8);
+    gtk_window_set_child(settings_window, settings_page);
+
+    let state = Box::into_raw(Box::new(AppState {
+        app,
+        window,
+        interval,
+        interval_max,
+        count,
+        button,
+        backend,
+        mode,
+        timer_mode,
+        position,
+        x,
+        y,
+        hold,
+        delay,
+        max_runtime,
+        stop_on_input,
+        status,
+        stats_label,
+        start,
+        running: Arc::new(RunControl::new()),
+        message: Arc::new(Mutex::new("Pronto".into())),
+        stats: Arc::new(RuntimeStats::default()),
+        profile_path,
+        status_timer: 0,
+        css,
+    }));
+    connect(start, "clicked", toggle, state.cast());
+    connect(settings, "clicked", show_settings, settings_window.cast());
+    connect(dark_mode, "toggled", toggle_theme, state.cast());
+    connect(load, "clicked", load_profile_button, state.cast());
+    connect(save, "clicked", save_profile_button, state.cast());
+    connect(duplicate, "clicked", duplicate_profile_button, state.cast());
+    connect(history, "clicked", history_button, state.cast());
+    (*state).status_timer = g_timeout_add(200, Some(update_status), state.cast());
+    connect_close(window, close_main, state.cast());
+    connect_close(settings_window, hide_settings, ptr::null_mut());
+    gtk_window_present(window);
+}
+
+unsafe extern "C" fn toggle_theme(button: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let dark = gtk_check_button_get_active(button) != 0;
+    let stylesheet = c(if dark { DARK_CSS } else { LIGHT_CSS });
+    gtk_css_provider_load_from_data(state.css, stylesheet.as_ptr(), -1);
+    let settings = gtk_settings_get_for_display(gdk_display_get_default());
+    g_object_set(
+        settings,
+        c("gtk-application-prefer-dark-theme").as_ptr(),
+        dark as c_int,
+        ptr::null::<c_char>(),
+    );
+}
+
+unsafe fn connect_close(
+    window: *mut GtkWidget,
+    callback: unsafe extern "C" fn(*mut GtkWidget, *mut c_void) -> c_int,
+    data: *mut c_void,
+) {
+    let callback: Signal = Some(std::mem::transmute(callback));
+    g_signal_connect_data(
+        window.cast(),
+        c("close-request").as_ptr(),
+        callback,
+        data,
+        None,
+        0,
+    );
+}
+
+unsafe extern "C" fn close_main(_: *mut GtkWidget, data: *mut c_void) -> c_int {
+    let state = &mut *(data.cast::<AppState>());
+    state.running.stop();
+    if state.status_timer != 0 {
+        g_source_remove(state.status_timer);
+        state.status_timer = 0;
+    }
+    0
+}
+
+unsafe extern "C" fn hide_settings(window: *mut GtkWidget, _: *mut c_void) -> c_int {
+    gtk_widget_set_visible(window, 0);
+    1
+}
+
+unsafe extern "C" fn show_settings(_: *mut GtkWidget, data: *mut c_void) {
+    gtk_window_present(data.cast());
+}
+
+unsafe extern "C" fn toggle(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    if state.running.is_running() {
+        state.running.stop();
+        *state.message.lock().unwrap() = "Arresto in corso…".into();
+        return;
+    }
+    if !state.running.start() {
+        return;
+    }
+    state.stats.reset();
+    let interval = gtk_spin_button_get_value_as_int(state.interval).max(1) as u64;
+    let interval_max =
+        gtk_spin_button_get_value_as_int(state.interval_max).max(interval as i32) as u64;
+    let count = gtk_spin_button_get_value_as_int(state.count).max(0) as u64;
+    let button = gtk_drop_down_get_selected(state.button) + 1;
+    let backend = match gtk_drop_down_get_selected(state.backend) {
+        1 => Backend::Wayland,
+        2 => Backend::X11,
+        _ => Backend::Auto,
+    };
+    let mode = match gtk_drop_down_get_selected(state.mode) {
+        1 => ClickMode::Double,
+        2 => ClickMode::Hold,
+        _ => ClickMode::Single,
+    };
+    let timer_mode = if gtk_drop_down_get_selected(state.timer_mode) == 1 {
+        TimerMode::Precision
+    } else {
+        TimerMode::Balanced
+    };
+    let position = if gtk_drop_down_get_selected(state.position) == 1 {
+        ClickPosition::Fixed
+    } else {
+        ClickPosition::Current
+    };
+    let x = gtk_spin_button_get_value_as_int(state.x);
+    let y = gtk_spin_button_get_value_as_int(state.y);
+    let hold_ms = gtk_spin_button_get_value_as_int(state.hold).max(1) as u64;
+    let delay_ms = gtk_spin_button_get_value_as_int(state.delay).max(0) as u64;
+    let max_runtime_ms = gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64;
+    let stop_on_input = gtk_check_button_get_active(state.stop_on_input) != 0;
+    *state.message.lock().unwrap() = "Connessione al backend…".into();
+    let running = state.running.clone();
+    let message = state.message.clone();
+    let stats = state.stats.clone();
+    let spawned = thread::Builder::new()
+        .name("autoclicker-input".into())
+        .spawn(move || {
+            let countdown_end =
+                std::time::Instant::now() + std::time::Duration::from_millis(delay_ms);
+            while running.is_running() && std::time::Instant::now() < countdown_end {
+                let left = countdown_end
+                    .saturating_duration_since(std::time::Instant::now())
+                    .as_secs_f32();
+                *message.lock().unwrap() = format!("Partenza tra {:.1} s", left);
+                if !running.wait_for(std::time::Duration::from_millis(100), TimerMode::Balanced) {
+                    break;
+                }
+            }
+            let opts = Options {
+                interval_ms: interval,
+                interval_max_ms: interval_max,
+                count,
+                button,
+                backend,
+                mode,
+                timer_mode,
+                position,
+                x,
+                y,
+                hold_ms,
+                delay_ms: 0,
+                max_runtime_ms,
+                stop_on_input,
+            };
+            let result = if running.is_running() {
+                super::run_worker_with_stats(opts, &running, &stats)
+            } else {
+                Ok(())
+            };
+            super::record_session(&stats);
+            if let Err(err) = result {
+                *message.lock().unwrap() = format!("Errore: {err}");
+            } else if running.is_running() {
+                *message.lock().unwrap() = "Completato".into();
+            } else {
+                *message.lock().unwrap() = "Fermato".into();
+            }
+            running.finish();
+        });
+    if spawned.is_err() {
+        state.running.finish();
+        *state.message.lock().unwrap() = "Impossibile avviare il thread dei click.".into();
+    }
+}
+
+unsafe extern "C" fn save_profile_button(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let path =
+        std::ffi::CStr::from_ptr(gtk_editable_get_text(state.profile_path)).to_string_lossy();
+    let opts = Options {
+        interval_ms: gtk_spin_button_get_value_as_int(state.interval).max(1) as u64,
+        interval_max_ms: gtk_spin_button_get_value_as_int(state.interval_max).max(1) as u64,
+        count: gtk_spin_button_get_value_as_int(state.count).max(0) as u64,
+        button: gtk_drop_down_get_selected(state.button) + 1,
+        backend: match gtk_drop_down_get_selected(state.backend) {
+            1 => Backend::Wayland,
+            2 => Backend::X11,
+            _ => Backend::Auto,
+        },
+        mode: match gtk_drop_down_get_selected(state.mode) {
+            1 => ClickMode::Double,
+            2 => ClickMode::Hold,
+            _ => ClickMode::Single,
+        },
+        timer_mode: if gtk_drop_down_get_selected(state.timer_mode) == 1 {
+            TimerMode::Precision
+        } else {
+            TimerMode::Balanced
+        },
+        position: if gtk_drop_down_get_selected(state.position) == 1 {
+            ClickPosition::Fixed
+        } else {
+            ClickPosition::Current
+        },
+        x: gtk_spin_button_get_value_as_int(state.x),
+        y: gtk_spin_button_get_value_as_int(state.y),
+        hold_ms: gtk_spin_button_get_value_as_int(state.hold).max(1) as u64,
+        delay_ms: gtk_spin_button_get_value_as_int(state.delay).max(0) as u64,
+        max_runtime_ms: gtk_spin_button_get_value_as_int(state.max_runtime).max(0) as u64,
+        stop_on_input: gtk_check_button_get_active(state.stop_on_input) != 0,
+    };
+    *state.message.lock().unwrap() = match super::save_profile(opts, &path) {
+        Ok(()) => format!("Profilo salvato: {path}"),
+        Err(e) => format!("Errore profilo: {e}"),
+    };
+}
+
+unsafe extern "C" fn load_profile_button(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let path =
+        std::ffi::CStr::from_ptr(gtk_editable_get_text(state.profile_path)).to_string_lossy();
+    let mut opts = Options {
+        interval_ms: 10,
+        interval_max_ms: 10,
+        count: 0,
+        button: 1,
+        backend: Backend::Auto,
+        mode: ClickMode::Single,
+        timer_mode: TimerMode::Balanced,
+        position: ClickPosition::Current,
+        x: 0,
+        y: 0,
+        hold_ms: 500,
+        delay_ms: 0,
+        max_runtime_ms: 0,
+        stop_on_input: false,
+    };
+    match super::load_profile(&mut opts, &path) {
+        Ok(()) => {
+            gtk_spin_button_set_value(state.interval, opts.interval_ms as f64);
+            gtk_spin_button_set_value(state.interval_max, opts.interval_max_ms as f64);
+            gtk_drop_down_set_selected(
+                state.timer_mode,
+                if matches!(opts.timer_mode, TimerMode::Precision) {
+                    1
+                } else {
+                    0
+                },
+            );
+            gtk_spin_button_set_value(state.count, opts.count as f64);
+            gtk_drop_down_set_selected(state.button, opts.button.saturating_sub(1));
+            gtk_drop_down_set_selected(
+                state.backend,
+                match opts.backend {
+                    Backend::Wayland => 1,
+                    Backend::X11 => 2,
+                    _ => 0,
+                },
+            );
+            gtk_drop_down_set_selected(
+                state.mode,
+                match opts.mode {
+                    ClickMode::Single => 0,
+                    ClickMode::Double => 1,
+                    ClickMode::Hold => 2,
+                },
+            );
+            gtk_drop_down_set_selected(
+                state.position,
+                if matches!(opts.position, ClickPosition::Fixed) {
+                    1
+                } else {
+                    0
+                },
+            );
+            gtk_spin_button_set_value(state.x, opts.x as f64);
+            gtk_spin_button_set_value(state.y, opts.y as f64);
+            gtk_spin_button_set_value(state.hold, opts.hold_ms as f64);
+            gtk_spin_button_set_value(state.delay, opts.delay_ms as f64);
+            gtk_spin_button_set_value(state.max_runtime, opts.max_runtime_ms as f64);
+            gtk_check_button_set_active(state.stop_on_input, opts.stop_on_input as c_int);
+            *state.message.lock().unwrap() = format!("Profilo caricato: {path}");
+        }
+        Err(e) => *state.message.lock().unwrap() = format!("Errore profilo: {e}"),
+    }
+}
+
+unsafe extern "C" fn duplicate_profile_button(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let path = std::ffi::CStr::from_ptr(gtk_editable_get_text(state.profile_path))
+        .to_string_lossy()
+        .into_owned();
+    let target = if let Some((stem, ext)) = path.rsplit_once('.') {
+        format!("{stem}-copia.{ext}")
+    } else {
+        format!("{path}-copia.json")
+    };
+    match std::fs::copy(&path, &target) {
+        Ok(_) => {
+            gtk_editable_set_text(state.profile_path, c(&target).as_ptr());
+            *state.message.lock().unwrap() = format!("Profilo duplicato: {target}");
+        }
+        Err(e) => *state.message.lock().unwrap() = format!("Duplica profilo: {e}"),
+    }
+}
+
+unsafe extern "C" fn history_button(_: *mut GtkWidget, data: *mut c_void) {
+    let state = &*(data.cast::<AppState>());
+    let content = match super::read_history() {
+        Ok(rows) if rows.is_empty() => "Nessuna sessione registrata".into(),
+        Ok(rows) => rows.into_iter().rev().collect::<Vec<_>>().join("\n"),
+        Err(e) => format!("Errore nel leggere la cronologia: {e}"),
+    };
+    let window = gtk_application_window_new(state.app);
+    gtk_window_set_title(window, c("Cronologia sessioni").as_ptr());
+    gtk_window_set_default_size(window, 520, 360);
+    gtk_window_set_transient_for(window, state.window);
+    let page = gtk_box_new(1, 14);
+    gtk_widget_set_margin_top(page, 20);
+    gtk_widget_set_margin_bottom(page, 20);
+    gtk_widget_set_margin_start(page, 20);
+    gtk_widget_set_margin_end(page, 20);
+    let history = label(&content, "subtitle");
+    gtk_label_set_wrap(history, 1);
+    gtk_widget_set_hexpand(history, 1);
+    gtk_box_append(page, history);
+    let close = gtk_button_new_with_label(c("Indietro").as_ptr());
+    gtk_box_append(page, close);
+    gtk_window_set_child(window, page);
+    connect(close, "clicked", close_history, window.cast());
+    gtk_window_present(window);
+}
+
+unsafe extern "C" fn close_history(_: *mut GtkWidget, data: *mut c_void) {
+    gtk_window_destroy(data.cast());
+}
+
+unsafe extern "C" fn update_status(data: *mut c_void) -> c_int {
+    let state = &*(data.cast::<AppState>());
+    let message = state.message.lock().unwrap().clone();
+    gtk_label_set_text(state.status, c(&message).as_ptr());
+    let running = state.running.is_running();
+    let active = state.running.is_active();
+    gtk_button_set_label(
+        state.start,
+        c(if running {
+            "Ferma"
+        } else if active {
+            "Arresto…"
+        } else {
+            "Avvia autoclicker"
+        })
+        .as_ptr(),
+    );
+    gtk_widget_set_sensitive(state.start, if active && !running { 0 } else { 1 });
+    let clicks = state.stats.clicks.load(Ordering::Relaxed);
+    let elapsed_ms = state.stats.elapsed_ms.load(Ordering::Relaxed);
+    let elapsed = elapsed_ms / 1000;
+    let rate = if elapsed_ms == 0 {
+        0.0
+    } else {
+        clicks as f64 * 1000.0 / elapsed_ms as f64
+    };
+    let backend = state.stats.backend.lock().unwrap().clone();
+    let jitter_us = state.stats.average_jitter_us();
+    let latency_us = state.stats.average_latency_us();
+    let jitter_max_us = state.stats.jitter_max_ns.load(Ordering::Relaxed) as f64 / 1_000.0;
+    let latency_max_us = state.stats.latency_max_ns.load(Ordering::Relaxed) as f64 / 1_000.0;
+    let failures = state.stats.failure_percent();
+    let stats = format!(
+        "Click: {clicks} · {:02}:{:02} · {rate:.1}/s · J {jitter_us:.0}/{jitter_max_us:.0}µs · I/O {latency_us:.0}/{latency_max_us:.0}µs · Errori {failures:.1}% · {backend}",
+        elapsed / 60,
+        elapsed % 60
+    );
+    gtk_label_set_text(state.stats_label, c(&stats).as_ptr());
+    1
+}
+
+pub fn launch() {
+    unsafe {
+        let app = gtk_application_new(c("it.autoclicker.desktop").as_ptr(), 0);
+        let callback: Signal = Some(std::mem::transmute(activate as *const ()));
+        g_signal_connect_data(
+            app.cast(),
+            c("activate").as_ptr(),
+            callback,
+            ptr::null_mut(),
+            None,
+            0,
+        );
+        g_application_run(app.cast(), 0, ptr::null_mut());
+        g_object_unref(app.cast());
+    }
+}

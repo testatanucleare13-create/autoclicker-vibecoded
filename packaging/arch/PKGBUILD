@@ -1,0 +1,27 @@
+pkgname=autoclicker
+pkgver=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$startdir/../../Cargo.toml" | head -n1)
+pkgrel=1
+pkgdesc="Lightweight graphical autoclicker for X11 and Wayland"
+arch=('x86_64')
+license=('MIT')
+depends=('gtk4' 'wayland' 'libx11' 'libxtst' 'libei')
+makedepends=('rust')
+options=('!debug')
+optdepends=('xdg-desktop-portal: Wayland RemoteDesktop portal'
+            'xdg-desktop-portal-hyprland: Hyprland portal backend')
+source=()
+sha256sums=()
+
+_project_root="$startdir/../.."
+
+build() {
+    cargo build --manifest-path "$_project_root/Cargo.toml" --release
+}
+
+package() {
+    install -Dm755 "$_project_root/target/release/autoclicker" "$pkgdir/usr/bin/autoclicker"
+    install -Dm644 "$_project_root/packaging/autoclicker.desktop" \
+        "$pkgdir/usr/share/applications/autoclicker.desktop"
+    install -Dm644 "$_project_root/packaging/autoclicker.svg" \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/autoclicker.svg"
+}

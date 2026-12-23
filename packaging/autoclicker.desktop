@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AutoClicker
+Comment=Autoclicker per X11, Wayland e Windows
+Exec=autoclicker --gui
+Icon=autoclicker
+Terminal=false
+Categories=Utility;Accessibility;
+StartupNotify=true

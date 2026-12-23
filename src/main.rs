@@ -1,0 +1,778 @@
+#![cfg_attr(
+    not(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "macos"
+    )),
+    allow(dead_code)
+)]
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "macos"
+)))]
+compile_error!("Sono supportati Linux, Windows, macOS, FreeBSD, OpenBSD e NetBSD.");
+
+mod engine;
+#[cfg(target_os = "linux")]
+#[path = "gui/linux.rs"]
+mod gui;
+mod platform;
+#[cfg(target_os = "windows")]
+#[path = "gui/windows.rs"]
+mod win_gui;
+use engine::{RunControl, RuntimeStats, TimerBenchmark, TimerMode};
+
+#[derive(Clone, Copy)]
+struct Options {
+    interval_ms: u64,
+    interval_max_ms: u64,
+    count: u64,
+    button: u32,
+    backend: Backend,
+    mode: ClickMode,
+    timer_mode: TimerMode,
+    position: ClickPosition,
+    x: i32,
+    y: i32,
+    hold_ms: u64,
+    delay_ms: u64,
+    max_runtime_ms: u64,
+    stop_on_input: bool,
+}
+
+#[derive(Clone, Copy)]
+enum ClickMode {
+    Single,
+    Double,
+    Hold,
+}
+#[derive(Clone, Copy)]
+enum ClickPosition {
+    Current,
+    Fixed,
+}
+
+#[derive(Clone, Copy)]
+enum Backend {
+    Auto,
+    X11,
+    Wayland,
+    Windows,
+    MacOS,
+}
+
+enum BenchmarkMode {
+    Timer(usize),
+    Clicks(u64),
+}
+
+fn usage() {
+    println!(
+        "Autoclicker per Linux (X11/Wayland) e Windows\n\nUso: autoclicker [opzioni]\n\n\
+         --interval-ms N  intervallo tra i click in millisecondi (default: 10)\n\
+         --count N        numero di click; 0 significa senza limite (default: 0)\n\
+         --button B       left, middle o right (default: left)\n\
+         --backend B      auto, x11, wayland o windows (default: auto)\n\
+         --mode M         single, double o hold (default: single)\n\
+         --timer M        balanced o precision (default: balanced)\n\
+         --benchmark-timer N campioni timer senza inviare click (N > 0)\n\
+         --benchmark-clicks N invia N click reali il più rapidamente possibile\n\
+         --position P     current o fixed (default: current)\n\
+         --x N --y N      coordinate assolute per position=fixed\n\
+         --hold-ms N      durata della pressione (default: 500)\n\
+         --interval-max-ms N intervallo casuale massimo (default: uguale al minimo)\n\
+         --delay-ms N     attesa prima del primo click\n\
+         --max-runtime-ms N arresto dopo la durata indicata\n\
+         --stop-on-input  arresta al primo input fisico (X11/Windows)\n\
+         --load-profile F importa configurazione JSON/TOML\n\
+         --save-profile F esporta la configurazione JSON/TOML\n\
+         -h, --help       mostra questo aiuto\n\n\
+         Interrompi con Ctrl+C."
+    );
+}
+
+fn load_profile(opts: &mut Options, path: &str) -> Result<(), String> {
+    let content =
+        std::fs::read_to_string(path).map_err(|e| format!("lettura profilo fallita: {e}"))?;
+    for line in content.lines() {
+        let line = line
+            .trim()
+            .trim_start_matches('{')
+            .trim_end_matches(',')
+            .trim_end_matches('}');
+        let Some((key, value)) = line.split_once(if line.contains(':') { ':' } else { '=' }) else {
+            continue;
+        };
+        let key = key.trim().trim_matches('"');
+        let value = value.trim().trim_matches(',').trim().trim_matches('"');
+        match key {
+            "interval_ms" => {
+                opts.interval_ms = value
+                    .parse()
+                    .map_err(|_| "interval_ms profilo non valido".to_string())?
+            }
+            "count" => {
+                opts.count = value
+                    .parse()
+                    .map_err(|_| "count profilo non valido".to_string())?
+            }
+            "button" => {
+                opts.button = match value {
+                    "left" => 1,
+                    "middle" => 2,
+                    "right" => 3,
+                    _ => return Err("button profilo non valido".into()),
+                }
+            }
+            "backend" => {
+                opts.backend = match value {
+                    "auto" => Backend::Auto,
+                    "x11" => Backend::X11,
+                    "wayland" => Backend::Wayland,
+                    "windows" => Backend::Windows,
+                    "macos" => Backend::MacOS,
+                    _ => return Err("backend profilo non valido".into()),
+                }
+            }
+            "mode" => {
+                opts.mode = match value {
+                    "single" => ClickMode::Single,
+                    "double" => ClickMode::Double,
+                    "hold" => ClickMode::Hold,
+                    _ => return Err("mode profilo non valido".into()),
+                }
+            }
+            "timer_mode" => {
+                opts.timer_mode = match value {
+                    "balanced" => TimerMode::Balanced,
+                    "precision" => TimerMode::Precision,
+                    _ => return Err("timer_mode profilo non valido".into()),
+                }
+            }
+            "position" => {
+                opts.position = match value {
+                    "current" => ClickPosition::Current,
+                    "fixed" => ClickPosition::Fixed,
+                    _ => return Err("position profilo non valida".into()),
+                }
+            }
+            "x" => {
+                opts.x = value
+                    .parse()
+                    .map_err(|_| "x profilo non valida".to_string())?
+            }
+            "y" => {
+                opts.y = value
+                    .parse()
+                    .map_err(|_| "y profilo non valida".to_string())?
+            }
+            "hold_ms" => {
+                opts.hold_ms = value
+                    .parse()
+                    .map_err(|_| "hold_ms profilo non valido".to_string())?
+            }
+            "interval_max_ms" => {
+                opts.interval_max_ms = value
+                    .parse()
+                    .map_err(|_| "interval_max_ms profilo non valido".to_string())?
+            }
+            "delay_ms" => {
+                opts.delay_ms = value
+                    .parse()
+                    .map_err(|_| "delay_ms profilo non valido".to_string())?
+            }
+            "max_runtime_ms" => {
+                opts.max_runtime_ms = value
+                    .parse()
+                    .map_err(|_| "max_runtime_ms profilo non valido".to_string())?
+            }
+            "stop_on_input" => opts.stop_on_input = value == "true",
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn save_profile(opts: Options, path: &str) -> Result<(), String> {
+    let button = match opts.button {
+        2 => "middle",
+        3 => "right",
+        _ => "left",
+    };
+    let backend = match opts.backend {
+        Backend::Auto => "auto",
+        Backend::X11 => "x11",
+        Backend::Wayland => "wayland",
+        Backend::Windows => "windows",
+        Backend::MacOS => "macos",
+    };
+    let mode = match opts.mode {
+        ClickMode::Single => "single",
+        ClickMode::Double => "double",
+        ClickMode::Hold => "hold",
+    };
+    let position = match opts.position {
+        ClickPosition::Current => "current",
+        ClickPosition::Fixed => "fixed",
+    };
+    let data = if path.to_ascii_lowercase().ends_with(".toml") {
+        format!(
+            "interval_ms = {}\ninterval_max_ms = {}\ncount = {}\nbutton = \"{button}\"\nbackend = \"{backend}\"\nmode = \"{mode}\"\ntimer_mode = \"{}\"\nposition = \"{position}\"\nx = {}\ny = {}\nhold_ms = {}\ndelay_ms = {}\nmax_runtime_ms = {}\nstop_on_input = {}\n",
+            opts.interval_ms,
+            opts.interval_max_ms,
+            opts.count,
+            if matches!(opts.timer_mode, TimerMode::Precision) {
+                "precision"
+            } else {
+                "balanced"
+            },
+            opts.x,
+            opts.y,
+            opts.hold_ms,
+            opts.delay_ms,
+            opts.max_runtime_ms,
+            opts.stop_on_input
+        )
+    } else {
+        format!(
+            "{{\n  \"interval_ms\": {},\n  \"interval_max_ms\": {},\n  \"count\": {},\n  \"button\": \"{button}\",\n  \"backend\": \"{backend}\",\n  \"mode\": \"{mode}\",\n  \"timer_mode\": \"{}\",\n  \"position\": \"{position}\",\n  \"x\": {},\n  \"y\": {},\n  \"hold_ms\": {},\n  \"delay_ms\": {},\n  \"max_runtime_ms\": {},\n  \"stop_on_input\": {}\n}}\n",
+            opts.interval_ms,
+            opts.interval_max_ms,
+            opts.count,
+            if matches!(opts.timer_mode, TimerMode::Precision) {
+                "precision"
+            } else {
+                "balanced"
+            },
+            opts.x,
+            opts.y,
+            opts.hold_ms,
+            opts.delay_ms,
+            opts.max_runtime_ms,
+            opts.stop_on_input
+        )
+    };
+    std::fs::write(path, data).map_err(|e| format!("salvataggio profilo fallito: {e}"))
+}
+
+fn parse_options() -> Result<Option<(Options, bool, Option<BenchmarkMode>)>, String> {
+    let mut opts = Options {
+        interval_ms: 10,
+        interval_max_ms: 10,
+        count: 0,
+        button: 1,
+        backend: Backend::Auto,
+        mode: ClickMode::Single,
+        timer_mode: TimerMode::Balanced,
+        position: ClickPosition::Current,
+        x: 0,
+        y: 0,
+        hold_ms: 500,
+        delay_ms: 0,
+        max_runtime_ms: 0,
+        stop_on_input: false,
+    };
+    let mut args = std::env::args().skip(1);
+    let mut export_path = None;
+    let mut benchmark = None;
+    let mut interval_max_explicit = false;
+    while let Some(arg) = args.next() {
+        let value = |name: &str, args: &mut std::iter::Skip<std::env::Args>| {
+            args.next()
+                .ok_or_else(|| format!("manca il valore per {name}"))
+        };
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(None),
+            "--interval-ms" => {
+                let v = value("--interval-ms", &mut args)?;
+                opts.interval_ms = v.parse().map_err(|_| "intervallo non valido".to_string())?;
+                if opts.interval_ms == 0 {
+                    return Err("l'intervallo minimo è 1 ms".into());
+                }
+                if !interval_max_explicit {
+                    opts.interval_max_ms = opts.interval_ms;
+                }
+            }
+            "--interval-max-ms" => {
+                opts.interval_max_ms = value("--interval-max-ms", &mut args)?
+                    .parse()
+                    .map_err(|_| "intervallo massimo non valido".to_string())?;
+                interval_max_explicit = true;
+            }
+            "--delay-ms" => {
+                opts.delay_ms = value("--delay-ms", &mut args)?
+                    .parse()
+                    .map_err(|_| "ritardo non valido".to_string())?
+            }
+            "--max-runtime-ms" => {
+                opts.max_runtime_ms = value("--max-runtime-ms", &mut args)?
+                    .parse()
+                    .map_err(|_| "durata massima non valida".to_string())?
+            }
+            "--stop-on-input" => opts.stop_on_input = true,
+            "--count" => {
+                opts.count = value("--count", &mut args)?
+                    .parse()
+                    .map_err(|_| "conteggio non valido".to_string())?;
+            }
+            "--button" => {
+                opts.button = match value("--button", &mut args)?.as_str() {
+                    "left" => 1,
+                    "middle" => 2,
+                    "right" => 3,
+                    _ => return Err("pulsante non valido: usa left, middle o right".into()),
+                };
+            }
+            "--backend" => {
+                opts.backend = match value("--backend", &mut args)?.as_str() {
+                    "auto" => Backend::Auto,
+                    "x11" => Backend::X11,
+                    "wayland" => Backend::Wayland,
+                    "windows" => Backend::Windows,
+                    "macos" => Backend::MacOS,
+                    _ => return Err("backend non valido: usa auto, x11, wayland o windows".into()),
+                };
+            }
+            "--mode" => {
+                opts.mode = match value("--mode", &mut args)?.as_str() {
+                    "single" => ClickMode::Single,
+                    "double" => ClickMode::Double,
+                    "hold" => ClickMode::Hold,
+                    _ => return Err("modalità non valida: usa single, double o hold".into()),
+                };
+            }
+            "--timer" => {
+                opts.timer_mode = match value("--timer", &mut args)?.as_str() {
+                    "balanced" => TimerMode::Balanced,
+                    "precision" => TimerMode::Precision,
+                    _ => return Err("timer non valido: usa balanced o precision".into()),
+                };
+            }
+            "--benchmark-timer" => {
+                let samples = value("--benchmark-timer", &mut args)?
+                    .parse::<usize>()
+                    .map_err(|_| "numero di campioni benchmark non valido".to_string())?;
+                if samples == 0 {
+                    return Err("il benchmark deve avere almeno un campione".into());
+                }
+                if benchmark.is_some() {
+                    return Err("usa un solo tipo di benchmark per volta".into());
+                }
+                benchmark = Some(BenchmarkMode::Timer(samples));
+            }
+            "--benchmark-clicks" => {
+                let count = value("--benchmark-clicks", &mut args)?
+                    .parse::<u64>()
+                    .map_err(|_| "numero di click benchmark non valido".to_string())?;
+                if count == 0 {
+                    return Err("il benchmark click deve inviare almeno un click".into());
+                }
+                if benchmark.is_some() {
+                    return Err("usa un solo tipo di benchmark per volta".into());
+                }
+                benchmark = Some(BenchmarkMode::Clicks(count));
+            }
+            "--position" => {
+                opts.position = match value("--position", &mut args)?.as_str() {
+                    "current" => ClickPosition::Current,
+                    "fixed" => ClickPosition::Fixed,
+                    _ => return Err("posizione non valida: usa current o fixed".into()),
+                };
+            }
+            "--x" => {
+                opts.x = value("--x", &mut args)?
+                    .parse()
+                    .map_err(|_| "coordinata X non valida".to_string())?
+            }
+            "--y" => {
+                opts.y = value("--y", &mut args)?
+                    .parse()
+                    .map_err(|_| "coordinata Y non valida".to_string())?
+            }
+            "--hold-ms" => {
+                opts.hold_ms = value("--hold-ms", &mut args)?
+                    .parse()
+                    .map_err(|_| "durata non valida".to_string())?
+            }
+            "--load-profile" => load_profile(&mut opts, &value("--load-profile", &mut args)?)?,
+            "--save-profile" => export_path = Some(value("--save-profile", &mut args)?),
+            _ => return Err(format!("opzione sconosciuta: {arg}")),
+        }
+    }
+    if opts.interval_ms == 0 {
+        return Err("intervallo minimo 1 ms".into());
+    }
+    if opts.interval_max_ms < opts.interval_ms {
+        opts.interval_max_ms = opts.interval_ms;
+    }
+    if opts.position as u8 == ClickPosition::Fixed as u8 && (opts.x < 0 || opts.y < 0) {
+        return Err("le coordinate fisse devono essere >= 0".into());
+    }
+    let export_only = export_path.is_some();
+    if let Some(path) = export_path {
+        save_profile(opts, &path)?;
+    }
+    Ok(Some((opts, export_only, benchmark)))
+}
+
+fn history_file() -> std::path::PathBuf {
+    #[cfg(target_os = "windows")]
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    #[cfg(target_os = "linux")]
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/state"))
+        })
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("autoclicker").join("sessions.csv")
+}
+
+fn read_history() -> Result<Vec<String>, String> {
+    let file = history_file();
+    match std::fs::read_to_string(file) {
+        Ok(data) => Ok(data.lines().map(str::to_owned).collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn record_session(stats: &RuntimeStats) {
+    let file = history_file();
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let clicks = stats.clicks.load(std::sync::atomic::Ordering::Relaxed);
+    if clicks == 0 {
+        return;
+    }
+    let elapsed = stats.elapsed_ms.load(std::sync::atomic::Ordering::Relaxed);
+    let rate = if elapsed == 0 {
+        0.0
+    } else {
+        clicks as f64 * 1000.0 / elapsed as f64
+    };
+    let backend = stats.backend.lock().unwrap().clone();
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
+        let _ = writeln!(
+            f,
+            "{timestamp},{clicks},{elapsed},{rate:.3},{}",
+            backend.replace(',', " ")
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_backend_status() -> String {
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let x11 = std::env::var_os("DISPLAY").is_some();
+    let portal = if wayland {
+        std::process::Command::new("gdbus")
+            .args([
+                "introspect",
+                "--session",
+                "--dest",
+                "org.freedesktop.portal.Desktop",
+                "--object-path",
+                "/org/freedesktop/portal/desktop",
+            ])
+            .output()
+            .ok()
+            .is_some_and(|o| {
+                String::from_utf8_lossy(&o.stdout).contains("org.freedesktop.portal.RemoteDesktop")
+            })
+    } else {
+        false
+    };
+    format!(
+        "Backend rilevati: Wayland {} · X11 {}",
+        if !wayland {
+            "(sessione assente)"
+        } else if portal {
+            "(RemoteDesktop disponibile)"
+        } else {
+            "(RemoteDesktop assente)"
+        },
+        if x11 { "disponibile" } else { "assente" }
+    )
+}
+
+fn run(opts: Options) -> Result<(), String> {
+    let stats = RuntimeStats::default();
+    let running = RunControl::new();
+    if !running.start() {
+        return Err("impossibile avviare il motore dei click".into());
+    }
+    let result = run_worker_with_stats(opts, &running, &stats);
+    running.finish();
+    result?;
+    record_session(&stats);
+    let clicks = stats.clicks.load(std::sync::atomic::Ordering::Relaxed);
+    let elapsed = stats.elapsed_ms.load(std::sync::atomic::Ordering::Relaxed);
+    let avg = if elapsed == 0 {
+        0.0
+    } else {
+        clicks as f64 * 1000.0 / elapsed as f64
+    };
+    println!(
+        "Click: {clicks} | Tempo: {:.1}s | Media reale: {avg:.2}/s | Jitter medio/max: {:.0}/{:.0} µs | Latenza backend media/max: {:.0}/{:.0} µs | Eventi falliti: {:.2}% | Backend: {}",
+        elapsed as f64 / 1000.0,
+        stats.average_jitter_us(),
+        stats
+            .jitter_max_ns
+            .load(std::sync::atomic::Ordering::Relaxed) as f64
+            / 1_000.0,
+        stats.average_latency_us(),
+        stats
+            .latency_max_ns
+            .load(std::sync::atomic::Ordering::Relaxed) as f64
+            / 1_000.0,
+        stats.failure_percent(),
+        stats.backend.lock().unwrap()
+    );
+    Ok(())
+}
+
+fn run_timer_benchmark(opts: Options, samples: usize) -> Result<(), String> {
+    let result = engine::benchmark_timer(opts.interval_ms, samples, opts.timer_mode)?;
+    print_timer_benchmark(opts.interval_ms, samples, opts.timer_mode, &result);
+    Ok(())
+}
+
+fn run_click_benchmark(opts: Options, count: u64) -> Result<(), String> {
+    let mut clicker = platform::Clicker::open(opts.backend)?;
+    let stats = RuntimeStats::default();
+    *stats.backend.lock().unwrap() = clicker.backend_name().to_owned();
+    let elapsed = engine::benchmark_clicks(opts.button, count, &stats, &mut clicker)?;
+    let rate = if elapsed.is_zero() {
+        0.0
+    } else {
+        count as f64 / elapsed.as_secs_f64()
+    };
+    println!(
+        "Benchmark backend | Click: {count} | Durata: {:.3}s | Throughput: {rate:.1} click/s | Latenza media/max: {:.1}/{:.1} µs | Errori: {:.2}% | Backend: {}",
+        elapsed.as_secs_f64(),
+        stats.average_latency_us(),
+        stats
+            .latency_max_ns
+            .load(std::sync::atomic::Ordering::Relaxed) as f64
+            / 1_000.0,
+        stats.failure_percent(),
+        stats.backend.lock().unwrap()
+    );
+    Ok(())
+}
+
+fn print_timer_benchmark(
+    interval_ms: u64,
+    samples: usize,
+    mode: TimerMode,
+    result: &TimerBenchmark,
+) {
+    let mode = if matches!(mode, TimerMode::Precision) {
+        "precision"
+    } else {
+        "balanced"
+    };
+    println!(
+        "Benchmark timer ({mode}) | Intervallo richiesto: {interval_ms} ms | Campioni: {samples} | Durata: {:.3}s | Jitter/ritardo medio: {:.1} µs | p95/p99/max: {:.1}/{:.1}/{:.1} µs | Backend click: non utilizzato",
+        result.elapsed.as_secs_f64(),
+        result.mean_lateness_ns as f64 / 1_000.0,
+        result.p95_lateness_ns as f64 / 1_000.0,
+        result.p99_lateness_ns as f64 / 1_000.0,
+        result.max_lateness_ns as f64 / 1_000.0,
+    );
+}
+
+fn run_worker_with_stats(
+    opts: Options,
+    running: &RunControl,
+    stats: &RuntimeStats,
+) -> Result<(), String> {
+    let mut clicker = platform::Clicker::open(opts.backend)?;
+    *stats.backend.lock().unwrap() = clicker.backend_name().to_owned();
+    let started = std::time::Instant::now();
+    if opts.stop_on_input && clicker.is_wayland() {
+        return Err(
+            "lo stop su input fisico non è supportato via portale Wayland su questo compositor"
+                .into(),
+        );
+    }
+    if matches!(opts.position, ClickPosition::Fixed) && clicker.is_wayland() {
+        return Err("coordinate fisse non supportate dal backend Wayland; scegli X11/XWayland o il cursore attuale".into());
+    }
+    engine::run(opts, running, stats, &mut clicker, started)
+}
+
+fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--history")
+    {
+        match read_history() {
+            Ok(rows) => {
+                for row in rows {
+                    println!("{row}");
+                }
+            }
+            Err(error) => {
+                eprintln!("cronologia: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if std::env::args_os().len() == 1 {
+        #[cfg(target_os = "linux")]
+        gui::launch();
+        #[cfg(target_os = "windows")]
+        win_gui::launch();
+        return;
+    }
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--gui") {
+        #[cfg(target_os = "linux")]
+        gui::launch();
+        #[cfg(target_os = "windows")]
+        win_gui::launch();
+        return;
+    }
+    match parse_options() {
+        Ok(None) => usage(),
+        Ok(Some((opts, export_only, benchmark))) => {
+            let result = match benchmark {
+                Some(BenchmarkMode::Timer(samples)) => run_timer_benchmark(opts, samples),
+                Some(BenchmarkMode::Clicks(count)) => run_click_benchmark(opts, count),
+                None if !export_only => run(opts),
+                None => Ok(()),
+            };
+            if let Err(err) = result {
+                eprintln!("errore: {err}");
+                std::process::exit(1);
+            }
+        }
+        Err(err) => {
+            eprintln!("errore: {err}\nUsa --help per le opzioni.");
+            std::process::exit(2);
+        }
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    fn profile_path(extension: &str) -> std::path::PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "autoclicker-profile-{}-{nonce}.{extension}",
+            std::process::id()
+        ))
+    }
+
+    fn sample_options() -> Options {
+        Options {
+            interval_ms: 17,
+            interval_max_ms: 29,
+            count: 83,
+            button: 3,
+            backend: Backend::X11,
+            mode: ClickMode::Double,
+            timer_mode: TimerMode::Precision,
+            position: ClickPosition::Fixed,
+            x: 410,
+            y: 205,
+            hold_ms: 640,
+            delay_ms: 1_200,
+            max_runtime_ms: 9_000,
+            stop_on_input: true,
+        }
+    }
+
+    fn assert_profile_matches(actual: &Options) {
+        assert_eq!(actual.interval_ms, 17);
+        assert_eq!(actual.interval_max_ms, 29);
+        assert_eq!(actual.count, 83);
+        assert_eq!(actual.button, 3);
+        assert!(matches!(actual.backend, Backend::X11));
+        assert!(matches!(actual.mode, ClickMode::Double));
+        assert!(matches!(actual.timer_mode, TimerMode::Precision));
+        assert!(matches!(actual.position, ClickPosition::Fixed));
+        assert_eq!((actual.x, actual.y), (410, 205));
+        assert_eq!(actual.hold_ms, 640);
+        assert_eq!(actual.delay_ms, 1_200);
+        assert_eq!(actual.max_runtime_ms, 9_000);
+        assert!(actual.stop_on_input);
+    }
+
+    #[test]
+    fn json_and_toml_profiles_round_trip() {
+        for extension in ["json", "toml"] {
+            let path = profile_path(extension);
+            save_profile(sample_options(), path.to_str().unwrap()).unwrap();
+            let mut loaded = Options {
+                interval_ms: 1,
+                interval_max_ms: 1,
+                count: 0,
+                button: 1,
+                backend: Backend::Auto,
+                mode: ClickMode::Single,
+                timer_mode: TimerMode::Balanced,
+                position: ClickPosition::Current,
+                x: 0,
+                y: 0,
+                hold_ms: 1,
+                delay_ms: 0,
+                max_runtime_ms: 0,
+                stop_on_input: false,
+            };
+            load_profile(&mut loaded, path.to_str().unwrap()).unwrap();
+            assert_profile_matches(&loaded);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn importing_multiple_profiles_applies_later_values() {
+        let first = profile_path("toml");
+        let second = profile_path("json");
+        let first_options = sample_options();
+        let mut second_options = sample_options();
+        second_options.interval_ms = 31;
+        second_options.interval_max_ms = 47;
+        second_options.button = 1;
+        save_profile(first_options, first.to_str().unwrap()).unwrap();
+        save_profile(second_options, second.to_str().unwrap()).unwrap();
+
+        let mut loaded = sample_options();
+        load_profile(&mut loaded, first.to_str().unwrap()).unwrap();
+        load_profile(&mut loaded, second.to_str().unwrap()).unwrap();
+        assert_eq!(loaded.interval_ms, 31);
+        assert_eq!(loaded.interval_max_ms, 47);
+        assert_eq!(loaded.button, 1);
+
+        std::fs::remove_file(first).unwrap();
+        std::fs::remove_file(second).unwrap();
+    }
+}
