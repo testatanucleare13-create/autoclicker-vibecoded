@@ -14,6 +14,8 @@ L'eseguibile è `target/release/autoclicker`. Avvialo senza argomenti per aprire
 
 ## Uso
 
+L'interfaccia grafica è disponibile in italiano, inglese, francese e tedesco. Scegli la lingua dal menu della finestra (la modifica riavvia l'app e viene salvata). In alternativa, `AUTOCLICKER_LANG=fr ./target/release/autoclicker` forza una lingua per quell'avvio; senza una scelta salvata usa la lingua del sistema.
+
 ```sh
 ./target/release/autoclicker --interval-ms 10 --button left --count 100
 ```

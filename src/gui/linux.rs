@@ -131,7 +131,7 @@ const LIGHT_CSS: &str = "window { background: #f4f6fb; color: #172033; } .page {
 const DARK_CSS: &str = "window { background: #151922; color: #e7eaf0; } .page { padding: 28px; } .hero { font-size: 28px; font-weight: 750; color: #f1f4fa; } .subtitle { color: #a7b0c0; font-size: 13px; } .card { background: #202633; color: #e7eaf0; border: 1px solid #30394a; border-radius: 16px; padding: 20px; } .section-title { font-size: 12px; font-weight: 700; color: #98a4b8; } .field-label { color: #e7eaf0; font-weight: 600; } .status { color: #c1cad8; padding: 8px 2px; } button { color: #e7eaf0; } button.suggested-action { background: #526ff0; color: white; border-radius: 10px; min-height: 42px; font-weight: 700; } entry, spinbutton, dropdown { background: #252d3b; color: #e7eaf0; } spinbutton, dropdown { min-width: 160px; min-height: 34px; }";
 
 fn c(s: &str) -> CString {
-    CString::new(s).unwrap()
+    CString::new(crate::i18n::t(s)).unwrap()
 }
 unsafe fn label(text: &str, class: &str) -> *mut GtkWidget {
     let w = gtk_label_new(c(text).as_ptr());
@@ -155,6 +155,10 @@ unsafe fn connect(
 ) {
     let callback: Signal = Some(std::mem::transmute(callback));
     g_signal_connect_data(widget.cast(), c(signal).as_ptr(), callback, data, None, 0);
+}
+unsafe fn connect_notify(widget: *mut GtkWidget, callback: unsafe extern "C" fn(*mut GtkWidget, *mut c_void, *mut c_void)) {
+    let callback: Signal = Some(std::mem::transmute(callback));
+    g_signal_connect_data(widget.cast(), c("notify::selected").as_ptr(), callback, ptr::null_mut(), None, 0);
 }
 
 unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
@@ -201,6 +205,12 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     gtk_widget_add_css_class(settings_page, c("page").as_ptr());
     let settings_title = label("Impostazioni", "hero");
     gtk_box_append(settings_page, settings_title);
+    let languages = [c("Italiano"), c("English"), c("Français"), c("Deutsch")];
+    let language_items = [languages[0].as_ptr(), languages[1].as_ptr(), languages[2].as_ptr(), languages[3].as_ptr(), ptr::null()];
+    let language = gtk_drop_down_new_from_strings(language_items.as_ptr());
+    gtk_drop_down_set_selected(language, crate::i18n::language_index() as u32);
+    row(settings_page, "Lingua", language);
+    connect_notify(language, change_language);
     let dark_mode = gtk_check_button_new_with_label(c("Modalità scura").as_ptr());
     gtk_box_append(settings_page, dark_mode);
     let card = gtk_box_new(1, 14);
@@ -347,6 +357,10 @@ unsafe extern "C" fn activate(app: *mut GtkApplication, _: *mut c_void) {
     connect_close(window, close_main, state.cast());
     connect_close(settings_window, hide_settings, ptr::null_mut());
     gtk_window_present(window);
+}
+
+unsafe extern "C" fn change_language(dropdown: *mut GtkWidget, _: *mut c_void, _: *mut c_void) {
+    crate::i18n::restart_for_language(gtk_drop_down_get_selected(dropdown) as usize);
 }
 
 unsafe extern "C" fn toggle_theme(button: *mut GtkWidget, data: *mut c_void) {

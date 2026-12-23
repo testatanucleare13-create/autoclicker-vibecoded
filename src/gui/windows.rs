@@ -33,6 +33,7 @@ const ID_POSITION: usize = 105;
 const ID_X: usize = 106;
 const ID_Y: usize = 107;
 const ID_HOLD: usize = 108;
+const ID_LANGUAGE: usize = 109;
 const IMAGE_ICON: u32 = 1;
 const LR_LOADFROMFILE: u32 = 0x0010;
 
@@ -87,7 +88,7 @@ fn app() -> &'static Mutex<Option<App>> {
     APP.get_or_init(|| Mutex::new(None))
 }
 fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(Some(0)).collect()
+    crate::i18n::t(s).encode_utf16().chain(Some(0)).collect()
 }
 
 #[link(name = "user32")]
@@ -172,6 +173,9 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             let instance = GetModuleHandleW(ptr::null());
             let heading = control(hwnd, "STATIC", "AutoClick", 0, 28, 22, 400, 36, 1, instance);
             let _ = heading;
+            control(hwnd, "STATIC", "Lingua", 0, 236, 26, 60, 24, 11, instance);
+            let language = control(hwnd, "COMBOBOX", "", CBS_DROPDOWNLIST | WS_TABSTOP, 298, 20, 150, 120, ID_LANGUAGE, instance);
+            add_combo(language, &["Italiano", "English", "Français", "Deutsch"], crate::i18n::language_index());
             control(
                 hwnd,
                 "STATIC",
@@ -388,6 +392,11 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
             };
             *app().lock().unwrap() = Some(state);
             SetTimer(hwnd, 1, 200, ptr::null());
+            0
+        }
+        WM_COMMAND if (wp & 0xffff) == ID_LANGUAGE && (wp >> 16) & 0xffff == 1 => {
+            let index = SendMessageW(lp as Hwnd, CB_GETCURSEL, 0, 0);
+            if index >= 0 { crate::i18n::restart_for_language(index as usize); }
             0
         }
         WM_COMMAND if (wp & 0xffff) == ID_START => {
