@@ -88,6 +88,9 @@ pub(crate) fn run<B: InputBackend>(
         if opts.stop_on_input && clicker.physical_input_active() {
             break;
         }
+        if !running.is_running() || runtime_end.is_some_and(|end| Instant::now() >= end) {
+            break;
+        }
         if !opts.macro_steps.is_empty() {
             let mut completed = true;
             'macro_steps: for step in &opts.macro_steps {

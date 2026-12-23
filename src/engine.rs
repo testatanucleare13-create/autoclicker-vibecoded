@@ -865,4 +865,173 @@ mod tests {
         control.finish();
         assert_eq!(control.state(), EngineState::Idle);
     }
+
+    struct StopDuringCallBackend {
+        control: std::sync::Arc<RunControl>,
+        stop_in_physical_input: bool,
+        stop_in_move: bool,
+        move_sleep: Duration,
+        moves: u64,
+        presses: u64,
+        releases: u64,
+    }
+
+    impl InputBackend for StopDuringCallBackend {
+        fn press(&mut self, _: u32) -> Result<(), String> {
+            self.presses += 1;
+            Ok(())
+        }
+        fn release(&mut self, _: u32) -> Result<(), String> {
+            self.releases += 1;
+            Ok(())
+        }
+        fn move_to(&mut self, _: i32, _: i32) -> Result<(), String> {
+            self.moves += 1;
+            if !self.move_sleep.is_zero() {
+                std::thread::sleep(self.move_sleep);
+            }
+            if self.stop_in_move {
+                self.control.stop();
+            }
+            Ok(())
+        }
+        fn physical_input_active(&self) -> bool {
+            if self.stop_in_physical_input {
+                self.control.stop();
+            }
+            false
+        }
+    }
+
+    #[test]
+    fn stop_during_physical_input_check_skips_move_and_click() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = StopDuringCallBackend {
+            control: control.clone(),
+            stop_in_physical_input: true,
+            stop_in_move: false,
+            move_sleep: Duration::ZERO,
+            moves: 0,
+            presses: 0,
+            releases: 0,
+        };
+        let options = Options {
+            stop_on_input: true,
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!(
+            (backend.moves, backend.presses, backend.releases),
+            (0, 0, 0)
+        );
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn stop_during_move_to_skips_press_and_release() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = StopDuringCallBackend {
+            control: control.clone(),
+            stop_in_physical_input: false,
+            stop_in_move: true,
+            move_sleep: Duration::ZERO,
+            moves: 0,
+            presses: 0,
+            releases: 0,
+        };
+        run(
+            one_fixed_click_options(),
+            &control,
+            &stats,
+            &mut backend,
+            Instant::now(),
+        )
+        .unwrap();
+        control.finish();
+        assert_eq!(
+            (backend.moves, backend.presses, backend.releases),
+            (1, 0, 0)
+        );
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn runtime_limit_exceeded_during_move_to_skips_click() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let stats = RuntimeStats::default();
+        let mut backend = StopDuringCallBackend {
+            control: control.clone(),
+            stop_in_physical_input: false,
+            stop_in_move: false,
+            move_sleep: Duration::from_millis(25),
+            moves: 0,
+            presses: 0,
+            releases: 0,
+        };
+        let options = Options {
+            max_runtime_ms: 10,
+            ..one_fixed_click_options()
+        };
+        run(options, &control, &stats, &mut backend, Instant::now()).unwrap();
+        control.finish();
+        assert_eq!(
+            (backend.moves, backend.presses, backend.releases),
+            (1, 0, 0)
+        );
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn stop_during_macro_pause_exits_immediately_without_remaining_clicks() {
+        let control = std::sync::Arc::new(RunControl::new());
+        assert!(control.start());
+        let worker_control = control.clone();
+        let stats = std::sync::Arc::new(RuntimeStats::default());
+        let worker_stats = stats.clone();
+        let started = Instant::now();
+        let worker = std::thread::spawn(move || {
+            let mut backend = RecordingBackend::new();
+            let options = Options {
+                position: ClickPosition::Current,
+                count: 1,
+                macro_steps: vec![
+                    MacroStep::Click {
+                        count: 1,
+                        interval_min_ms: 1,
+                        interval_max_ms: 1,
+                    },
+                    MacroStep::Pause { duration_ms: 5_000 },
+                    MacroStep::Click {
+                        count: 2,
+                        interval_min_ms: 1,
+                        interval_max_ms: 1,
+                    },
+                ],
+                ..one_fixed_click_options()
+            };
+            run(
+                options,
+                &worker_control,
+                &worker_stats,
+                &mut backend,
+                started,
+            )
+            .unwrap();
+            backend
+        });
+        std::thread::sleep(Duration::from_millis(15));
+        control.stop();
+        let backend = worker.join().unwrap();
+        control.finish();
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert_eq!(backend.buttons_pressed.len(), 1);
+        assert_eq!(backend.buttons_released.len(), 1);
+        assert_eq!(stats.clicks.load(Ordering::Relaxed), 1);
+    }
 }
