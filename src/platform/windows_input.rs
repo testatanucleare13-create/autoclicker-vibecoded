@@ -21,11 +21,18 @@ struct Input {
     data: InputData,
 }
 
+#[repr(C)]
+struct CursorPoint {
+    x: i32,
+    y: i32,
+}
+
 #[link(name = "user32")]
 unsafe extern "system" {
     fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
     fn GetSystemMetrics(index: i32) -> i32;
     fn GetAsyncKeyState(key: i32) -> i16;
+    fn GetCursorPos(point: *mut CursorPoint) -> i32;
 }
 
 pub struct Clicker;
@@ -90,6 +97,13 @@ impl Clicker {
         } else {
             Err("SendInput non è riuscito a spostare il puntatore".into())
         }
+    }
+    pub fn cursor_position() -> Result<(i32, i32), String> {
+        let mut point = CursorPoint { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut point) } == 0 {
+            return Err("GetCursorPos non è riuscito a leggere le coordinate".into());
+        }
+        Ok((point.x, point.y))
     }
     pub fn physical_input_active(&self) -> bool {
         unsafe {

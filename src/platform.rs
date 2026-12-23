@@ -215,3 +215,32 @@ impl InputBackend for Clicker {
         Clicker::physical_input_active(self)
     }
 }
+
+pub(crate) fn current_cursor_position() -> Result<(i32, i32), String> {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("DISPLAY").is_none() {
+            return Err(
+                "Lettura coordinate non disponibile su Wayland puro (usa X11/XWayland).".into(),
+            );
+        }
+        return x11::Display::open()?.cursor_position();
+    }
+    #[cfg(any(target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
+    {
+        return x11::Display::open()?.cursor_position();
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return windows_input::Clicker::cursor_position();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return macos_input::Clicker::open()?.position();
+    }
+}
+
+pub(crate) fn move_cursor_preview(backend: Backend, x: i32, y: i32) -> Result<(), String> {
+    let mut clicker = Clicker::open(backend)?;
+    clicker.move_to(x, y)
+}

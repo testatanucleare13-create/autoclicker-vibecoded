@@ -71,6 +71,32 @@ impl Display {
         }
         Ok(())
     }
+    pub fn cursor_position(&self) -> Result<(i32, i32), String> {
+        unsafe {
+            let mut root = 0usize;
+            let mut child = 0usize;
+            let mut rx = 0;
+            let mut ry = 0;
+            let mut wx = 0;
+            let mut wy = 0;
+            let mut mask = 0;
+            if XQueryPointer(
+                self.0,
+                XDefaultRootWindow(self.0),
+                &mut root,
+                &mut child,
+                &mut rx,
+                &mut ry,
+                &mut wx,
+                &mut wy,
+                &mut mask,
+            ) == 0
+            {
+                return Err("impossibile leggere la posizione del cursore X11".into());
+            }
+            Ok((rx, ry))
+        }
+    }
     pub fn physical_input_active(&self) -> bool {
         unsafe {
             let mut keys = [0i8; 32];

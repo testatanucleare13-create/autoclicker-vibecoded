@@ -1,6 +1,28 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum EngineState {
+    Idle = 0,
+    Starting = 1,
+    Running = 2,
+    Stopping = 3,
+    Error = 4,
+}
+
+impl EngineState {
+    fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::Starting,
+            2 => Self::Running,
+            3 => Self::Stopping,
+            4 => Self::Error,
+            _ => Self::Idle,
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum TimerMode {
@@ -19,6 +41,7 @@ pub(crate) struct TimerBenchmark {
 pub(crate) struct RunControl {
     running: AtomicBool,
     active: AtomicBool,
+    state: AtomicU8,
     wake_lock: Mutex<()>,
     wake: Condvar,
 }
@@ -28,6 +51,7 @@ impl RunControl {
         Self {
             running: AtomicBool::new(false),
             active: AtomicBool::new(false),
+            state: AtomicU8::new(EngineState::Idle as u8),
             wake_lock: Mutex::new(()),
             wake: Condvar::new(),
         }
@@ -43,12 +67,26 @@ impl RunControl {
             return false;
         }
         self.running.store(true, Ordering::Release);
+        self.state
+            .store(EngineState::Starting as u8, Ordering::Release);
         true
+    }
+
+    pub(crate) fn mark_running(&self) {
+        let _guard = self.wake_lock.lock().unwrap();
+        if self.is_running() {
+            self.state
+                .store(EngineState::Running as u8, Ordering::Release);
+        }
     }
 
     pub(crate) fn stop(&self) {
         let _guard = self.wake_lock.lock().unwrap();
         self.running.store(false, Ordering::Release);
+        if self.is_active() {
+            self.state
+                .store(EngineState::Stopping as u8, Ordering::Release);
+        }
         self.wake.notify_all();
     }
 
@@ -56,7 +94,21 @@ impl RunControl {
         let _guard = self.wake_lock.lock().unwrap();
         self.running.store(false, Ordering::Release);
         self.active.store(false, Ordering::Release);
+        self.state.store(EngineState::Idle as u8, Ordering::Release);
         self.wake.notify_all();
+    }
+
+    pub(crate) fn finish_with_error(&self) {
+        let _guard = self.wake_lock.lock().unwrap();
+        self.running.store(false, Ordering::Release);
+        self.active.store(false, Ordering::Release);
+        self.state
+            .store(EngineState::Error as u8, Ordering::Release);
+        self.wake.notify_all();
+    }
+
+    pub(crate) fn state(&self) -> EngineState {
+        EngineState::from_u8(self.state.load(Ordering::Acquire))
     }
 
     pub(crate) fn is_running(&self) -> bool {
