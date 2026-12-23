@@ -1,4 +1,4 @@
-use super::{Backend, ClickMode, ClickPosition, Options, RunControl, TimerMode};
+use super::{Backend, ClickMode, ClickPosition, Options, RunControl, RuntimeStats, TimerMode};
 use std::{
     ffi::c_void,
     ptr,
@@ -400,8 +400,8 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, wp: usize, lp: isize) ->
                 *state.message.lock().unwrap() = "Arresto in corso...".into();
                 return 0;
             }
-            let interval = read_number(state.interval).unwrap_or(0);
-            let count = read_number(state.count).unwrap_or(0);
+            let interval = read_number(state.interval);
+            let count = read_number(state.count);
             if interval == 0 {
                 *state.message.lock().unwrap() =
                     "Inserisci un intervallo valido (minimo 1 ms).".into();
